@@ -183,7 +183,7 @@ function cvai_all_strings() {
 			'examples'         => "We are 6 people who want to hike in Italy in October. We are fairly experienced and have hiked in Austria many summers.\nTwo retirees who want to cycle at a gentle pace in May, ideally with wine and good food.\nI would like a guided hiking trip this autumn without having to plan it myself.\nFamily with two teenagers who want to hike in the mountains in July.",
 			'button'           => 'Find trips',
 			'label'            => 'Describe your trip',
-			'hint'             => 'AI-assisted search across all our trips',
+			'hint'             => 'AI-assisted search across all our tours',
 			'loading'          => 'Searching our trips',
 			'interp_title'     => 'How we understood your request',
 			'best'             => 'Best for you',
