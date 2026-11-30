@@ -71,7 +71,7 @@ vanliga uppdateringar under **Tillägg** och **Kontrollpanel → Uppdateringar**
 
 ## Versioner
 
-- **1.14.1** – Engelska texten under sökrutan: "AI-assisted search across all our tours" (tidigare "trips").
+- **1.15.0** – Fliken Inställningar har underflikar: **Allmänt** och en flik per språk. Där ändras exempelfrågorna och alla texter i sökrutan och resultaten (knapp, platshållare, rubriker, fel m.m.); tomt fält = inbyggd text. På engelska heter resorna nu "tours" i stället för "trips" (knapp, sökrutans text, laddning och inga träffar).
 - **1.14.0** – Flikarna på adminsidan AI-sök är nu **Sökningar** (först), **Inställningar** och **Jämför upplägg**. Jämförelsen har flyttat från en egen menyrad till fliken; den gamla adressen skickas vidare. Jämförelsens kostnad använder växelkursen från inställningarna.
 - **1.13.0** – Adminsidan AI-sök har två flikar: **Inställningar** (status, inställningar och Spara) och **Sökningar** (export, senaste sökningarna med kostnad och förhandsgranskning av katalogen). Innehåller också 1.12.0: sökhistoriken visar vad varje sökning kostade (kolumnen Kostnad) och summan, med växelkursen som inställning.
 - **1.12.0** – Sökhistoriken visar vad varje sökning kostade (kolumnen **Kostnad**) och summan för de visade sökningarna. Kostnaden räknas ut vid sökningen från Anthropics svar, med modellens listpris och cachade tokens, och sparas med sökningen. Äldre sökningar uppskattas ("ca"). Växelkursen ställs in under Sökhistorik (standard 10 kr per dollar). Exporten har fältet `kostnad_usd`.

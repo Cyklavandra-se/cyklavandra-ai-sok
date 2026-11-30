@@ -55,6 +55,8 @@ här sökningen ska bli grunden till en ny förstasida.
   kopiera in den nya versionen. AI-sök är undersidan `admin.php?page=cvai` + ett kort via
   filtret `cyklavandra_verktyg`.
 - `includes/i18n.php` – alla UI-texter + inbyggda exempelfrågor för sv, nb, da, en, de, fi, nl, fr.
+  Egna texter per språk sparas i `texts_by_lang` (nycklar i `cvai_editable_strings()`, underflik per språk under
+  Inställningar) och går före de inbyggda i `cvai_strings()`; filtret `cvai_strings` går före båda.
   WPML-koden `no` mappas till `nb`.
 - `includes/updater.php` – uppdateringar från GitHub-releaser via `Update URI` +
   filtret `update_plugins_github.com` (+ `site_transient_update_plugins` som reserv); först github.com/…/releases/latest-omdirigeringen,

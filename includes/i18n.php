@@ -3,7 +3,8 @@
  * Texter i sökrutan och resultaten, per språk.
  *
  * Inbyggda språk: svenska, norska (bokmål), danska, engelska, tyska, finska, nederländska, franska.
- * Saknas ett språk används engelska. Vill du ändra en text: använd filtret 'cvai_strings',
+ * Saknas ett språk används engelska. Texterna kan ändras per språk i adminsidan
+ * (Cykla&Vandra → AI-sök → Inställningar → språkets flik). I kod: använd filtret 'cvai_strings',
  * t.ex. i temats functions.php:
  *
  *   add_filter( 'cvai_strings', function ( $s, $lang ) {
@@ -180,11 +181,11 @@ function cvai_all_strings() {
 		),
 		'en' => array(
 			'placeholder'      => 'E.g. We are 6 people who want to hike in Italy in October. We have hiked in Austria many summers.',
-			'examples'         => "We are 6 people who want to hike in Italy in October. We are fairly experienced and have hiked in Austria many summers.\nTwo retirees who want to cycle at a gentle pace in May, ideally with wine and good food.\nI would like a guided hiking trip this autumn without having to plan it myself.\nFamily with two teenagers who want to hike in the mountains in July.",
-			'button'           => 'Find trips',
-			'label'            => 'Describe your trip',
+			'examples'         => "We are 6 people who want to hike in Italy in October. We are fairly experienced and have hiked in Austria many summers.\nTwo retirees who want to cycle at a gentle pace in May, ideally with wine and good food.\nI would like a guided hiking tour this autumn without having to plan it myself.\nFamily with two teenagers who want to hike in the mountains in July.",
+			'button'           => 'Find tours',
+			'label'            => 'Describe your tour',
 			'hint'             => 'AI-assisted search across all our tours',
-			'loading'          => 'Searching our trips',
+			'loading'          => 'Searching our tours',
 			'interp_title'     => 'How we understood your request',
 			'best'             => 'Best for you',
 			'also'             => 'Could also suit you',
@@ -192,7 +193,7 @@ function cvai_all_strings() {
 			'more'             => 'Read more and book →',
 			'dests'            => 'Read more about the destination',
 			'dest_more'        => 'Go to the destination page →',
-			'none'             => 'We could not find a trip that fits well. Please contact us and we will help!',
+			'none'             => 'We could not find a tour that fits well. Please contact us and we will help!',
 			'err_short'        => 'Please describe a little more what you are looking for.',
 			'err_forbidden'    => 'Request not allowed.',
 			'err_rate'         => 'You have made many searches in a short time. Please wait a moment and try again.',
@@ -388,9 +389,59 @@ function cvai_strings( $lang ) {
 	if ( ! isset( $cache[ $k ] ) ) {
 		$all         = cvai_all_strings();
 		$base        = $all[ $k ] ?? array();
-		$cache[ $k ] = apply_filters( 'cvai_strings', array_merge( $all['en'], $base ), $k );
+		// Egna texter från inställningarna (fliken Inställningar → språket) går före de inbyggda.
+		$own         = function_exists( 'cvai_opt' ) ? (array) ( ( (array) cvai_opt( 'texts_by_lang' ) )[ $k ] ?? array() ) : array();
+		$own         = array_filter( array_intersect_key( $own, cvai_editable_strings() ), 'strlen' );
+		$cache[ $k ] = apply_filters( 'cvai_strings', array_merge( $all['en'], $base, $own ), $k );
 	}
 	return $cache[ $k ];
+}
+
+/** Texter som kan ändras i inställningarna: nyckel => beskrivning i admin. */
+function cvai_editable_strings() {
+	return array(
+		'placeholder'      => 'Platshållartext i sökrutan',
+		'label'            => 'Sökrutans namn för skärmläsare',
+		'button'           => 'Knapptext',
+		'hint'             => 'Text bredvid knappen',
+		'loading'          => 'Medan sökningen pågår',
+		'interp_title'     => 'Rubrik: så tolkade vi önskemålen',
+		'best'             => 'Rubrik: bästa träffar',
+		'also'             => 'Rubrik: alternativ',
+		'why'              => 'Före motiveringen',
+		'more'             => 'Länk till resan',
+		'dests'            => 'Rubrik: destinationer',
+		'dest_more'        => 'Länk till destinationssidan',
+		'none'             => 'Inga passande resor',
+		'guided'           => 'Guidad',
+		'self_guided'      => 'Självguidad',
+		'hiking'           => 'Vandring',
+		'cycling'          => 'Cykling',
+		'guided_departure' => 'Guidad avgång',
+		'lvl1'             => 'Nivå 1',
+		'lvl2'             => 'Nivå 2',
+		'lvl3'             => 'Nivå 3',
+		'lvl4'             => 'Nivå 4',
+		'lbl_land'         => 'Tolkning: land',
+		'lbl_manad'        => 'Tolkning: månad',
+		'lbl_aktivitet'    => 'Tolkning: aktivitet',
+		'lbl_niva'         => 'Tolkning: nivå',
+		'lbl_antal'        => 'Tolkning: antal',
+		'lbl_ovrigt'       => 'Tolkning: övrigt',
+		'err_short'        => 'Fel: för kort fråga',
+		'err_rate'         => 'Fel: för många sökningar',
+		'err_cap'          => 'Fel: dygnstaket nått',
+		'err_api'          => 'Fel: AI:n svarar inte',
+		'err_parse'        => 'Fel: oväntat svar',
+		'err_generic'      => 'Fel: övrigt',
+	);
+}
+
+/** Inbyggd text (utan egna texter från inställningarna), för admin och jämförelse. */
+function cvai_builtin_string( $key, $lang ) {
+	$all = cvai_all_strings();
+	$k   = cvai_norm_lang( $lang );
+	return $all[ $k ][ $key ] ?? ( $all['en'][ $key ] ?? '' );
 }
 
 function cvai_t( $key, $lang ) {
