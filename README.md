@@ -71,6 +71,7 @@ vanliga uppdateringar under **Tillägg** och **Kontrollpanel → Uppdateringar**
 
 ## Versioner
 
+- **1.16.0** – Inbyggda texter och exempelfrågor på isländska. Tidigare visades engelska på isländska sidor.
 - **1.15.0** – Fliken Inställningar har underflikar: **Allmänt** och en flik per språk. Där ändras exempelfrågorna och alla texter i sökrutan och resultaten (knapp, platshållare, rubriker, fel m.m.); tomt fält = inbyggd text. På engelska heter resorna nu "tours" i stället för "trips" (knapp, sökrutans text, laddning och inga träffar).
 - **1.14.0** – Flikarna på adminsidan AI-sök är nu **Sökningar** (först), **Inställningar** och **Jämför upplägg**. Jämförelsen har flyttat från en egen menyrad till fliken; den gamla adressen skickas vidare. Jämförelsens kostnad använder växelkursen från inställningarna.
 - **1.13.0** – Adminsidan AI-sök har två flikar: **Inställningar** (status, inställningar och Spara) och **Sökningar** (export, senaste sökningarna med kostnad och förhandsgranskning av katalogen). Innehåller också 1.12.0: sökhistoriken visar vad varje sökning kostade (kolumnen Kostnad) och summan, med växelkursen som inställning.

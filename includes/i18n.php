@@ -2,7 +2,7 @@
 /**
  * Texter i sökrutan och resultaten, per språk.
  *
- * Inbyggda språk: svenska, norska (bokmål), danska, engelska, tyska, finska, nederländska, franska.
+ * Inbyggda språk: svenska, norska (bokmål), danska, engelska, isländska, tyska, finska, nederländska, franska.
  * Saknas ett språk används engelska. Texterna kan ändras per språk i adminsidan
  * (Cykla&Vandra → AI-sök → Inställningar → språkets flik). I kod: använd filtret 'cvai_strings',
  * t.ex. i temats functions.php:
@@ -48,6 +48,7 @@ function cvai_lang_name( $lang ) {
 		'fi' => 'finska',
 		'nl' => 'nederländska',
 		'fr' => 'franska',
+		'is' => 'isländska',
 		'es' => 'spanska',
 		'it' => 'italienska',
 		'pt' => 'portugisiska',
@@ -218,6 +219,46 @@ function cvai_all_strings() {
 			'lvl2'             => 'moderate',
 			'lvl3'             => 'demanding',
 			'lvl4'             => 'very demanding',
+		),
+		'is' => array(
+			'placeholder'      => 'T.d. Við erum 6 sem viljum ganga á Ítalíu í október. Við höfum gengið í Austurríki mörg sumur.',
+			'examples'         => "Við erum 6 sem viljum ganga á Ítalíu í október. Við erum nokkuð vön og höfum gengið í Austurríki mörg sumur.\nTveir eftirlaunaþegar sem vilja hjóla í rólegheitum í maí, helst með víni og góðum mat.\nÉg vil fara í leiðsagða gönguferð í haust án þess að þurfa að skipuleggja hana sjálf(ur).\nFjölskylda með tvo unglinga sem vill ganga á fjöll í júlí.",
+			'button'           => 'Finna ferðir',
+			'label'            => 'Lýstu ferðinni þinni',
+			'hint'             => 'Gervigreindarleit í öllum ferðunum okkar',
+			'loading'          => 'Leitum í ferðunum okkar',
+			'interp_title'     => 'Svona skildum við óskir ykkar',
+			'best'             => 'Best fyrir ykkur',
+			'also'             => 'Gæti líka hentað',
+			'why'              => 'Þess vegna hentar hún:',
+			'more'             => 'Lesa meira og bóka →',
+			'dests'            => 'Lesa meira um áfangastaðinn',
+			'dest_more'        => 'Á síðu áfangastaðarins →',
+			'none'             => 'Við fundum enga ferð sem hentar vel. Hafðu samband og við hjálpum ykkur!',
+			'err_short'        => 'Lýstu aðeins betur hvað þið eruð að leita að.',
+			'err_forbidden'    => 'Beiðni ekki leyfð.',
+			'err_rate'         => 'Þú hefur leitað oft á stuttum tíma. Bíddu aðeins og reyndu aftur.',
+			'err_cap'          => 'Gervigreindarleitin er tímabundið óvirk. Hafðu beint samband við okkur!',
+			'err_config'       => 'Gervigreindarleitin er ekki uppsett.',
+			'err_api'          => 'Leitin virkaði ekki í augnablikinu. Reyndu aftur eftir smástund.',
+			'err_parse'        => 'Leitin skilaði óvæntu svari. Prófaðu að orða þetta öðruvísi.',
+			'err_generic'      => 'Eitthvað fór úrskeiðis. Reyndu aftur.',
+			'guided'           => 'Með leiðsögn',
+			'self_guided'      => 'Á eigin vegum',
+			'hiking'           => 'Göngur',
+			'cycling'          => 'Hjólreiðar',
+			'guided_departure' => 'Brottför með leiðsögn',
+			'lbl_land'         => 'Land',
+			'lbl_manad'        => 'Mánuður',
+			'lbl_aktivitet'    => 'Afþreying',
+			'lbl_niva'         => 'Erfiðleikastig',
+			'lbl_antal'        => 'Hópur',
+			'lbl_ovrigt'       => 'Annað',
+			'level'            => '%1$s, stig %2$d – %3$s',
+			'lvl1'             => 'létt',
+			'lvl2'             => 'miðlungs',
+			'lvl3'             => 'krefjandi',
+			'lvl4'             => 'mjög krefjandi',
 		),
 		'de' => array(
 			'placeholder'      => 'Z. B. Wir sind 6 Personen und möchten im Oktober in Italien wandern. Wir sind viele Sommer in Österreich gewandert.',
