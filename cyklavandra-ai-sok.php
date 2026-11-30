@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.14.0
+ * Version:     1.15.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.14.0' );
+define( 'CVAI_VERSION', '1.15.0' );
 define( 'CVAI_DB_VERSION', '4' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -57,6 +57,7 @@ function cvai_defaults() {
 		'log_months'     => 12,
 		'kr_per_usd'     => 10,      // växelkurs för kostnaden i sökhistoriken
 		'examples_by_lang' => array(),
+		'texts_by_lang'  => array(),   // egna texter per språk, nyckel => text; tomt = inbyggd text
 		'max_hits'       => 4,
 		'max_alts'       => 2,
 		'color_text'     => '#1f2a24',
@@ -1924,6 +1925,17 @@ function cvai_sanitize_options( $in ) {
 	$out['rate_per_hour']  = max( 1, (int) ( $in['rate_per_hour'] ?? 20 ) );
 	$out['daily_cap']      = max( 1, (int) ( $in['daily_cap'] ?? 500 ) );
 	$out['examples']       = sanitize_textarea_field( $in['examples'] ?? '' );
+	$out['texts_by_lang'] = array();
+	foreach ( (array) ( $in['texts_by_lang'] ?? array() ) as $l => $texts ) {
+		$l = cvai_norm_lang( sanitize_key( $l ) );
+		foreach ( cvai_editable_strings() as $key => $desc ) {
+			$v = trim( sanitize_text_field( (string) ( $texts[ $key ] ?? '' ) ) );
+			// Samma som den inbyggda texten sparas inte, så att framtida ändringar i pluginen slår igenom.
+			if ( '' !== $v && cvai_builtin_string( $key, $l ) !== $v ) {
+				$out['texts_by_lang'][ $l ][ $key ] = $v;
+			}
+		}
+	}
 	$out['examples_by_lang'] = array();
 	foreach ( (array) ( $in['examples_by_lang'] ?? array() ) as $l => $txt ) {
 		$out['examples_by_lang'][ sanitize_key( $l ) ] = sanitize_textarea_field( (string) $txt );
@@ -2022,8 +2034,21 @@ function cvai_admin_page() {
 		<form method="post" style="margin-top:10px"><?php wp_nonce_field( 'cvai_rebuild' ); ?><button class="button" name="cvai_rebuild" value="1">Bygg om resekatalogen nu</button></form>
 
 		<h2>Inställningar</h2>
-		<form method="post" action="options.php">
+		<?php
+		$sub = isset( $_GET['sub'] ) ? sanitize_key( wp_unslash( $_GET['sub'] ) ) : 'allmant'; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( 'allmant' !== $sub && ! isset( $langs[ $sub ] ) ) {
+			$sub = 'allmant';
+		}
+		?>
+		<form method="post" action="options.php" id="cvai-settings">
 			<?php settings_fields( 'cvai' ); ?>
+			<nav class="nav-tab-wrapper cvai-subtabs">
+				<a href="#" class="nav-tab <?php echo 'allmant' === $sub ? 'nav-tab-active' : ''; ?>" data-sub="allmant">Allmänt</a>
+				<?php foreach ( $langs as $l => $lname ) : ?>
+					<a href="#" class="nav-tab <?php echo $l === $sub ? 'nav-tab-active' : ''; ?>" data-sub="<?php echo esc_attr( $l ); ?>"><?php echo esc_html( $lname ); ?></a>
+				<?php endforeach; ?>
+			</nav>
+			<div class="cvai-sub" data-sub="allmant" <?php echo 'allmant' === $sub ? '' : 'hidden'; ?>>
 			<table class="form-table">
 				<tr><th>Anthropic API-nyckel</th><td>
 					<?php if ( $from_cfg ) : ?>
@@ -2052,17 +2077,6 @@ function cvai_admin_page() {
 					<p class="description">Cachning lönar sig bara om nästa sökning kommer inom cachetiden; annars kostar första anropet 25 % (5 min) eller 100 % (1 timme) extra.</p></td></tr>
 				<tr><th>Max sökningar per besökare/timme</th><td><input type="number" min="1" name="cvai_options[rate_per_hour]" value="<?php echo (int) $o['rate_per_hour']; ?>"></td></tr>
 				<tr><th>Max sökningar per dygn (totalt)</th><td><input type="number" min="1" name="cvai_options[daily_cap]" value="<?php echo (int) $o['daily_cap']; ?>"><p class="description">Kostnadsspärr för alla språk tillsammans.</p></td></tr>
-				<tr><th>Exempelfrågor</th><td>
-					<p class="description" style="margin-bottom:8px">En fråga per rad. Lämna ett språk tomt för att använda de inbyggda exemplen, som visas i grått.</p>
-					<?php foreach ( $langs as $l => $lname ) : ?>
-						<?php $is_def = ! cvai_has_wpml() || $l === cvai_default_lang(); ?>
-						<p style="margin:10px 0 4px"><strong><?php echo esc_html( $lname ); ?></strong></p>
-						<textarea class="large-text" rows="4" placeholder="<?php echo esc_attr( cvai_t( 'examples', $l ) ); ?>"
-							name="<?php echo $is_def ? 'cvai_options[examples]' : 'cvai_options[examples_by_lang][' . esc_attr( $l ) . ']'; ?>"><?php
-							echo esc_textarea( $is_def ? $o['examples'] : ( $o['examples_by_lang'][ $l ] ?? '' ) );
-						?></textarea>
-					<?php endforeach; ?>
-				</td></tr>
 				<tr><th>Extra regler till AI:n</th><td><textarea class="large-text" rows="4" name="cvai_options[extra_rules]"><?php echo esc_textarea( $o['extra_rules'] ); ?></textarea><p class="description">Gäller alla språk. T.ex. "Lyft gärna fram tågresor för kunder som vill undvika flyg."</p></td></tr>
 				<tr><th>Sökhistorik</th><td><label><input type="checkbox" name="cvai_options[log_enabled]" value="1" <?php checked( $o['log_enabled'] ); ?>> Spara sökningar (utan IP-adress)</label><br>
 					Rensa sökningar äldre än <input type="number" min="0" max="120" style="width:5em" name="cvai_options[log_months]" value="<?php echo (int) $o['log_months']; ?>"> månader <span class="description">(0 = spara för alltid)</span><br>
@@ -2086,8 +2100,48 @@ function cvai_admin_page() {
 				<tr><th>Hörnradie</th><td><input type="number" min="0" max="40" name="cvai_options[radius]" value="<?php echo (int) $o['radius']; ?>"> px <p class="description">0 = raka hörn.</p></td></tr>
 				<tr><th>Bilder i resultaten</th><td><label><input type="checkbox" name="cvai_options[show_images]" value="1" <?php checked( $o['show_images'] ); ?>> Visa resans utvalda bild</label></td></tr>
 			</table>
+			</div>
+			<?php foreach ( $langs as $l => $lname ) : ?>
+				<?php
+				$is_def = ! cvai_has_wpml() || $l === cvai_default_lang();
+				$own    = (array) ( $o['texts_by_lang'][ cvai_norm_lang( $l ) ] ?? array() );
+				?>
+				<div class="cvai-sub" data-sub="<?php echo esc_attr( $l ); ?>" <?php echo $l === $sub ? '' : 'hidden'; ?>>
+					<p>Texter i sökrutan och resultaten på <?php echo esc_html( mb_strtolower( $lname ) ); ?>. Lämna ett fält tomt för att använda den inbyggda texten, som visas i grått. Shortcodens attribut <code>platshallare</code> och <code>knapp</code> går före.</p>
+					<table class="form-table">
+						<tr><th>Exempelfrågor</th><td>
+							<textarea class="large-text" rows="4" placeholder="<?php echo esc_attr( cvai_builtin_string( 'examples', $l ) ); ?>"
+								name="<?php echo $is_def ? 'cvai_options[examples]' : 'cvai_options[examples_by_lang][' . esc_attr( $l ) . ']'; ?>"><?php
+								echo esc_textarea( $is_def ? $o['examples'] : ( $o['examples_by_lang'][ $l ] ?? '' ) );
+							?></textarea>
+							<p class="description">En fråga per rad. Blir knappar under sökrutan.</p></td></tr>
+						<?php foreach ( cvai_editable_strings() as $key => $desc ) : ?>
+							<tr><th><?php echo esc_html( $desc ); ?></th><td>
+								<input type="text" class="large-text" name="cvai_options[texts_by_lang][<?php echo esc_attr( $l ); ?>][<?php echo esc_attr( $key ); ?>]"
+									value="<?php echo esc_attr( $own[ $key ] ?? '' ); ?>" placeholder="<?php echo esc_attr( cvai_builtin_string( $key, $l ) ); ?>">
+							</td></tr>
+						<?php endforeach; ?>
+					</table>
+				</div>
+			<?php endforeach; ?>
 			<?php submit_button(); ?>
 		</form>
+		<script>
+		(function(){
+			var form=document.getElementById('cvai-settings'); if(!form) return;
+			var ref=form.querySelector('input[name="_wp_http_referer"]');
+			form.querySelectorAll('.cvai-subtabs .nav-tab').forEach(function(a){
+				a.addEventListener('click',function(e){
+					e.preventDefault(); var sub=a.getAttribute('data-sub');
+					form.querySelectorAll('.cvai-subtabs .nav-tab').forEach(function(b){b.classList.toggle('nav-tab-active',b===a);});
+					form.querySelectorAll('.cvai-sub').forEach(function(d){d.hidden=d.getAttribute('data-sub')!==sub;});
+					// Efter Spara: tillbaka till samma underflik.
+					var u=new URL(location.href); u.searchParams.set('sub',sub); history.replaceState(null,'',u);
+					if(ref){var r=new URL(ref.value,location.origin); r.searchParams.set('sub',sub); ref.value=r.pathname+r.search;}
+				});
+			});
+		})();
+		</script>
 		<?php else : ?>
 
 		<h2>Export för analys</h2>
