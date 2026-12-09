@@ -143,6 +143,8 @@
 		// fromExample = sökningen startades med en exempelknapp (markeras i sökhistoriken).
 		function run(fromExample) {
 			var text = q.value.trim();
+			// Samma text som en exempelknapp (t.ex. kunden söker om utan att ändra) räknas också som exempel.
+			if (!fromExample) fromExample = (data.examples || []).some(function (e) { return String(e).trim() === text; });
 			if (busy || text.length < 5) {
 				if (text.length < 5) status.innerHTML = '<span class="cvai-err">' + esc(t('err_short', 'Beskriv gärna lite mer vad ni söker.')) + '</span>';
 				return;

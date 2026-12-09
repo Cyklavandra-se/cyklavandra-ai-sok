@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.16.0
+ * Version:     1.17.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.16.0' );
+define( 'CVAI_VERSION', '1.17.0' );
 define( 'CVAI_DB_VERSION', '4' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -698,6 +698,28 @@ function cvai_region_countries() {
 		'teneriffa' => 'spanien', 'gran canaria' => 'spanien', 'la gomera' => 'spanien', 'lanzarote' => 'spanien', 'la palma' => 'spanien',
 		'madeira' => 'portugal', 'azorerna' => 'portugal', 'algarve' => 'portugal', 'kreta' => 'grekland', 'tyrolen' => 'österrike',
 		'bayern' => 'tyskland', 'schwarzwald' => 'tyskland', 'skåne' => 'sverige', 'gotland' => 'sverige',
+		// Öar och regioner på svenska och andra språk (1.17.0). Mallorca och Kanarieöarna är också egna "länder"
+		// i ordlistan; här kopplas de dessutom till Spanien så att filtret inte släpps när de har få egna resor.
+		'mallorca' => 'spanien', 'menorca' => 'spanien', 'ibiza' => 'spanien', 'formentera' => 'spanien', 'balearerna' => 'spanien',
+		'baleares' => 'spanien', 'kanarieöarna' => 'spanien', 'kanariøyene' => 'spanien', 'kanarieøerne' => 'spanien', 'canary' => 'spanien',
+		'fuerteventura' => 'spanien', 'el hierro' => 'spanien', 'tenerife' => 'spanien', 'costa brava' => 'spanien', 'navarra' => 'spanien',
+		'asturien' => 'spanien', 'asturias' => 'spanien', 'kantabrien' => 'spanien', 'picos de europa' => 'spanien', 'aragonien' => 'spanien',
+		'sierra nevada' => 'spanien', 'andalucía' => 'spanien', 'andalusia' => 'spanien', 'catalonia' => 'spanien', 'catalunya' => 'spanien',
+		'priorat' => 'spanien', 'san sebastian' => 'spanien', 'bilbao' => 'spanien', 'santiago de compostela' => 'spanien',
+		'sardegna' => 'italien', 'sardinia' => 'italien', 'sicilia' => 'italien', 'sicily' => 'italien', 'toskana' => 'italien',
+		'tuscany' => 'italien', 'toscane' => 'italien', 'dolomitene' => 'italien', 'dolomites' => 'italien', 'dolomiten' => 'italien',
+		'südtirol' => 'italien', 'sydtirol' => 'italien', 'elba' => 'italien', 'comosjön' => 'italien', 'lago di como' => 'italien',
+		'lake garda' => 'italien', 'gardasjøen' => 'italien', 'lago di garda' => 'italien', 'kalabrien' => 'italien', 'calabria' => 'italien',
+		'abruzzo' => 'italien', 'lombardiet' => 'italien', 'emilia' => 'italien', 'prosecco' => 'italien',
+		'côte d\'azur' => 'frankrike', 'cote d\'azur' => 'frankrike', 'corsica' => 'frankrike', 'korsika' => 'frankrike', 'normandiet' => 'frankrike',
+		'bordeaux' => 'frankrike', 'champagne' => 'frankrike', 'ardèche' => 'frankrike', 'ardeche' => 'frankrike',
+		'açores' => 'portugal', 'azores' => 'portugal', 'asorene' => 'portugal', 'douro' => 'portugal', 'alentejo' => 'portugal',
+		'lissabon' => 'portugal', 'lisboa' => 'portugal', 'sintra' => 'portugal',
+		'crete' => 'grekland', 'kriti' => 'grekland', 'korfu' => 'grekland', 'corfu' => 'grekland', 'rhodos' => 'grekland',
+		'naxos' => 'grekland', 'santorini' => 'grekland', 'peloponnesos' => 'grekland', 'kykladerna' => 'grekland', 'cyclades' => 'grekland',
+		'dalmatien' => 'kroatien', 'dalmatia' => 'kroatien', 'istrien' => 'kroatien', 'istria' => 'kroatien',
+		'tirol' => 'österrike', 'wachau' => 'österrike', 'salzburg' => 'österrike', 'kärnten' => 'österrike',
+		'mosel' => 'tyskland', 'bodensee' => 'tyskland', 'gozo' => 'malta', 'öland' => 'sverige', 'lofoten' => 'norge',
 	);
 }
 
@@ -740,7 +762,8 @@ function cvai_prefilter( $items, $q ) {
 		}
 	}
 	foreach ( cvai_region_countries() as $reg => $c ) {
-		if ( false !== mb_strpos( $ql, $reg ) ) {
+		// Ordgräns bara framför (så att "Toscanaresa" matchar men "concrete" inte ger Crete).
+		if ( preg_match( '/(?<![\p{L}])' . preg_quote( $reg, '/' ) . '/u', $ql ) ) {
 			$countries = array_merge( $countries, cvai_country_variants( $c ) );
 		}
 	}
@@ -827,6 +850,7 @@ UPPGIFT:
 7. SPRÅK: Skriv sammanfattning, motiveringar och tolkning på det svarsspråk som anges i kundens meddelande. Om kunden tydligt skriver på ett annat språk, svara på kundens språk. Tilltala kunden med \"ni\"/motsvarande om de är flera, annars \"du\".
 8. Fyll i \"regler\" i verktyget INNAN du väljer resor: vilka extra regler som gäller för just den här frågan, och vilka länder de utesluter.
 9. DESTINATIONSSIDOR (id som börjar på D) är inga resor: lägg dem bara i fältet \"destinationer\", aldrig bland träffar eller alternativ. Ange högst 2, och bara när kunden nämner ett land, en region, en ö eller ett område som har en egen destinationssida. Välj den mest specifika sidan: nämner kunden Kanarieöarna, ta Kanarieöarna och inte Spanien; nämner kunden bara Spanien, ta Spanien. Nämner kunden ingen plats, lämna listan tom. Extra regler som utesluter länder gäller även destinationssidor.
+10. ORDNING: Lägg den resa som passar kundens önskemål bäst först. Resor där vin, vingårdar eller mat är huvudtemat (t.ex. vinvandring, Prosecco, vingårdar) får bara ligga först om kunden nämner vin, mat, vingårdar eller liknande. Annars ska de ligga längre ner eller bland alternativen.
 
 Svara ALLTID genom att anropa verktyget visa_resor, exakt en gång, och skriv ingen annan text.
 
@@ -1573,8 +1597,10 @@ function cvai_rest_click( WP_REST_Request $req ) {
 		return new WP_REST_Response( null, 404 );
 	}
 	$clicks = array_filter( explode( ',', (string) $row->clicks ) );
-	if ( count( $clicks ) < 30 ) {
-		$clicks[] = $id . ':' . $del . ':' . $plats;
+	$entry  = $id . ':' . $del . ':' . $plats;
+	// Samma kort klickat igen (t.ex. klick + mittenklick, eller tillbaka och klick igen) räknas en gång.
+	if ( count( $clicks ) < 30 && ! in_array( $entry, $clicks, true ) ) {
+		$clicks[] = $entry;
 		$wpdb->update( $table, array( 'clicks' => implode( ',', $clicks ) ), array( 'id' => $log_id ) );
 	}
 	return new WP_REST_Response( null, 204 );
