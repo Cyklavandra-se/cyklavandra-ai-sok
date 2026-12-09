@@ -71,6 +71,7 @@ vanliga uppdateringar under **Tillägg** och **Kontrollpanel → Uppdateringar**
 
 ## Versioner
 
+- **1.17.0** – Vinresor läggs inte först när kunden inte nämner vin eller mat (ny regel i instruktionerna). Förfiltret känner igen fler öar och regioner (Menorca, Mallorca, Ibiza, Kanarieöarna, Korfu, Dalmatien, Wachau, Mosel m.fl., även på andra språk) och kopplar dem till rätt land. Samma klick loggas bara en gång per sökning, och en exempelfråga som körs om utan ändring räknas fortfarande som exempelknapp.
 - **1.16.0** – Inbyggda texter och exempelfrågor på isländska. Tidigare visades engelska på isländska sidor.
 - **1.15.0** – Fliken Inställningar har underflikar: **Allmänt** och en flik per språk. Där ändras exempelfrågorna och alla texter i sökrutan och resultaten (knapp, platshållare, rubriker, fel m.m.); tomt fält = inbyggd text. På engelska heter resorna nu "tours" i stället för "trips" (knapp, sökrutans text, laddning och inga träffar).
 - **1.14.0** – Flikarna på adminsidan AI-sök är nu **Sökningar** (först), **Inställningar** och **Jämför upplägg**. Jämförelsen har flyttat från en egen menyrad till fliken; den gamla adressen skickas vidare. Jämförelsens kostnad använder växelkursen från inställningarna.
