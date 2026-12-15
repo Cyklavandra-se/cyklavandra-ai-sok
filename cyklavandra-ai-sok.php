@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.17.0
+ * Version:     1.18.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.17.0' );
+define( 'CVAI_VERSION', '1.18.0' );
 define( 'CVAI_DB_VERSION', '4' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -1022,6 +1022,27 @@ function cvai_rest_search( WP_REST_Request $req ) {
 		return cvai_error( 'err_forbidden', $lang, 403 );
 	}
 
+	// Exempelfrågor: samma text varje gång, så svaret sparas och visas direkt utan nytt AI-anrop.
+	$is_example = ! $is_test && rest_sanitize_boolean( $req->get_param( 'exempel' ) ) && cvai_is_example_text( $q, $lang );
+	$ex_key     = $is_example ? cvai_example_cache_key( $q, $lang ) : '';
+	if ( $ex_key ) {
+		$cached = get_transient( $ex_key );
+		if ( is_array( $cached ) && ! empty( $cached['hits'] ) ) {
+			$interp_log           = (array) ( $cached['log'] ?? array() );
+			$interp_log['kalla']  = 'exempelknapp';
+			$interp_log['svar']   = 'sparat';
+			$interp_log['usd']    = 0;
+			if ( cvai_is_internal_request() ) {
+				$interp_log['intern'] = 1;
+			}
+			$log_id = cvai_log( $lang, $q, array_column( $cached['hits'], 'id' ), $interp_log, 0, 0, 0, 'ok' );
+			$resp   = $cached['resp'];
+			$resp['sok']   = $log_id;
+			$resp['token'] = $log_id ? cvai_click_token( $log_id ) : '';
+			return new WP_REST_Response( $resp, 200 );
+		}
+	}
+
 	// Begränsning per besökare och per dag (gäller inte jämförelsesidan i admin).
 	$rl_key = 'cvai_rl_' . md5( cvai_client_ip() );
 	$count  = (int) get_transient( $rl_key );
@@ -1242,18 +1263,45 @@ function cvai_rest_search( WP_REST_Request $req ) {
 	}
 	$log_id = cvai_log( $lang, $q, array_column( $hits, 'id' ), $log_interp, $ms, $tok_in, $tok_out, $hits ? 'ok' : 'no_hits' );
 
-	return new WP_REST_Response(
-		array(
-			'summary'        => sanitize_text_field( $data['sammanfattning'] ?? '' ),
-			'interpretation' => $interp,
-			'hits'           => $hits,
-			'alternatives'   => $alts,
-			'destinations'   => $dests,
-			'sok'            => $log_id,
-			'token'          => $log_id ? cvai_click_token( $log_id ) : '',
-		),
-		200
+	$resp = array(
+		'summary'        => sanitize_text_field( $data['sammanfattning'] ?? '' ),
+		'interpretation' => $interp,
+		'hits'           => $hits,
+		'alternatives'   => $alts,
+		'destinations'   => $dests,
 	);
+	if ( $ex_key && $hits ) {
+		$keep = array_diff_key( $log_interp, array_flip( array( 'kalla', 'intern', 'usd', 'cache' ) ) );
+		set_transient( $ex_key, array( 'resp' => $resp, 'hits' => $hits, 'log' => $keep ), DAY_IN_SECONDS );
+	}
+	$resp['sok']   = $log_id;
+	$resp['token'] = $log_id ? cvai_click_token( $log_id ) : '';
+	return new WP_REST_Response( $resp, 200 );
+}
+
+/** Är texten en av exempelfrågorna på språket (de som visas som knappar)? */
+function cvai_is_example_text( $q, $lang ) {
+	$norm = function ( $s ) {
+		return mb_strtolower( preg_replace( '/\s+/u', ' ', trim( (string) $s ) ) );
+	};
+	foreach ( explode( "\n", cvai_examples_for( $lang ) ) as $e ) {
+		if ( '' !== trim( $e ) && $norm( $e ) === $norm( $q ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Nyckel för ett sparat exempelsvar. Byts när katalogen ändras (cvai_cat_ver), vid ny version och
+ * när inställningar som påverkar svaret ändras, så att ett sparat svar aldrig blir inaktuellt.
+ */
+function cvai_example_cache_key( $q, $lang ) {
+	$opts = array();
+	foreach ( array( 'model', 'extra_rules', 'max_hits', 'max_alts', 'catalog_mode', 'prefilter', 'include_events', 'include_dests', 'dest_parent', 'show_images' ) as $k ) {
+		$opts[ $k ] = cvai_opt( $k );
+	}
+	return 'cvai_ex_' . md5( implode( '|', array( $lang, mb_strtolower( trim( $q ) ), (int) get_option( 'cvai_cat_ver', 1 ), CVAI_VERSION, wp_json_encode( $opts ) ) ) );
 }
 
 /** Normaliserar ett resenamn för jämförelse. */

@@ -36,6 +36,8 @@ här sökningen ska bli grunden till en ny förstasida.
     och `modell` i tolkningen; adminlistan visar kronor med inställningen `kr_per_usd`. Uppdatera priserna när nya modeller kommer.
     Daglig cron `cvai_cleanup_log` rensar loggen efter `log_months` (standard 12).
     Kolumnen `visitor` = `cvai_visitor_id()` (HMAC av IP + månad med `wp_salt`), aldrig rå IP.
+    Exempelsvar sparas i transient `cvai_ex_…` (`cvai_example_cache_key()`: språk, text, `cvai_cat_ver`, version, inställningar; 24 h)
+    när texten är en av språkets exempelfrågor (`cvai_is_example_text()`); loggas med `svar: sparat`, kostnad 0.
     Sökningar från exempelknapparna skickar `exempel: true` och loggas med `kalla: exempelknapp` i tolkningen
     (fältet `exempelknapp` i exporten).
     Inloggad personal (`edit_posts`, via `wp_validate_auth_cookie` – ingen nonce p.g.a. sidcache) loggas
