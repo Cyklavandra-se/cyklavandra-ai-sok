@@ -27,6 +27,10 @@ här sökningen ska bli grunden till en ny förstasida.
   - **Svårighet** från taggar `hike1–4` / `bike1–4` (även WPML-slugs som `hike2-2`). Taggar på
     översatta språk matchas också via sin svenska motsvarighet (`cvai_tag_source`, WPML `wpml_object_id`),
     så nivå, land, aktivitet och guidad/självguidad fungerar även när termen fått ett annat namn.
+  - **Platsfilter** (`cvai_place_filter`, `cvai_in_place`, `cvai_continents`): AI:ns tolkning `land` (land, region
+    eller världsdel) styr vilka resor och destinationssidor som får visas; övriga tas bort av servern (`fel land` i
+    `korrigerade_id`, `platsfilter` i loggen). Tolkningen används – inte kundens text – så att "vi bor i Norge" inte
+    filtrerar. Europa och okända platser ger inget filter. Tas något bort töms AI:ns sammanfattning.
   - **REST** `POST /wp-json/cvai/v1/search` `{q, lang}` → Anthropic Messages API med
     `tool_choice` på verktyget `visa_resor` (strukturerat svar). Katalogen ligger i
     systemprompten med `cache_control`.

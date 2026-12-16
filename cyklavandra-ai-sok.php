@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.18.0
+ * Version:     1.19.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.18.0' );
+define( 'CVAI_VERSION', '1.19.0' );
 define( 'CVAI_DB_VERSION', '4' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -851,6 +851,7 @@ UPPGIFT:
 8. Fyll i \"regler\" i verktyget INNAN du väljer resor: vilka extra regler som gäller för just den här frågan, och vilka länder de utesluter.
 9. DESTINATIONSSIDOR (id som börjar på D) är inga resor: lägg dem bara i fältet \"destinationer\", aldrig bland träffar eller alternativ. Ange högst 2, och bara när kunden nämner ett land, en region, en ö eller ett område som har en egen destinationssida. Välj den mest specifika sidan: nämner kunden Kanarieöarna, ta Kanarieöarna och inte Spanien; nämner kunden bara Spanien, ta Spanien. Nämner kunden ingen plats, lämna listan tom. Extra regler som utesluter länder gäller även destinationssidor.
 10. ORDNING: Lägg den resa som passar kundens önskemål bäst först. Resor där vin, vingårdar eller mat är huvudtemat (t.ex. vinvandring, Prosecco, vingårdar) får bara ligga först om kunden nämner vin, mat, vingårdar eller liknande. Annars ska de ligga längre ner eller bland alternativen.
+11. PLATS: Nämner kunden ett land, en region, en ö eller en världsdel som resmål, skriv det i tolkningens \"land\". Då får både träffar och alternativ bara vara resor där. Finns ingen sådan resa: lämna träffar och alternativ tomma och säg ärligt i sammanfattningen att vi inte har resor där just nu. Föreslå aldrig en resa i ett annat land eller en annan världsdel i stället (Kap Verde ligger i Afrika, Kanarieöarna och Madeira räknas till Spanien respektive Portugal).
 
 Svara ALLTID genom att anropa verktyget visa_resor, exakt en gång, och skriv ingen annan text.
 
@@ -882,7 +883,7 @@ function cvai_tool_schema() {
 				'tolkning'       => array(
 					'type'       => 'object',
 					'properties' => array(
-						'land'      => array( 'type' => 'string' ),
+						'land'      => array( 'type' => 'string', 'description' => 'Det land, den region eller världsdel kunden vill resa till (inte där kunden bor). Tomt om kunden inte har angett någon plats.' ),
 						'manad'     => array( 'type' => 'string' ),
 						'aktivitet' => array( 'type' => 'string' ),
 						'niva'      => array( 'type' => 'string' ),
@@ -1158,8 +1159,13 @@ function cvai_rest_search( WP_REST_Request $req ) {
 	}
 	$excluded = array_unique( $excluded );
 
+	// Platsfilter (1.19.0): har kunden angett ett land, en region eller en världsdel (AI:ns tolkning "land"),
+	// visas bara resor och destinationssidor där. Resor utan land i katalogen behålls.
+	$place     = cvai_place_filter( (string) ( $data['tolkning']['land'] ?? '' ) );
+	$place_cut = 0;
+
 	$fixes = array();
-	$map   = function ( $list ) use ( $catalog, &$fixes, $excluded ) {
+	$map   = function ( $list ) use ( $catalog, &$fixes, $excluded, $place, &$place_cut ) {
 		$out  = array();
 		$seen = array();
 		foreach ( (array) $list as $h ) {
@@ -1169,6 +1175,11 @@ function cvai_rest_search( WP_REST_Request $req ) {
 			}
 			if ( $id && $excluded && array_intersect( (array) ( $catalog['cards'][ $id ]['land'] ?? array() ), $excluded ) ) {
 				$fixes[] = $id . '→bort (regel: ' . implode( ', ', array_intersect( $catalog['cards'][ $id ]['land'], $excluded ) ) . ')';
+				continue;
+			}
+			if ( $id && $place && ! cvai_in_place( (array) ( $catalog['cards'][ $id ]['land'] ?? array() ), $place ) ) {
+				$fixes[] = $id . '→bort (fel land: ' . implode( ', ', (array) ( $catalog['cards'][ $id ]['land'] ?? array() ) ) . ')';
+				$place_cut++;
 				continue;
 			}
 			if ( $id && ! isset( $seen[ $id ] ) ) {
@@ -1205,6 +1216,10 @@ function cvai_rest_search( WP_REST_Request $req ) {
 		}
 		if ( $excluded && array_intersect( $dest_cards[ $id ]['land'], $excluded ) ) {
 			$fixes[] = $id . '→bort (regel: ' . implode( ', ', array_intersect( $dest_cards[ $id ]['land'], $excluded ) ) . ')';
+			continue;
+		}
+		if ( $place && ! cvai_in_place( (array) $dest_cards[ $id ]['land'], $place ) ) {
+			$fixes[] = $id . '→bort (fel land: ' . implode( ', ', (array) $dest_cards[ $id ]['land'] ) . ')';
 			continue;
 		}
 		$dests[ $id ] = array(
@@ -1261,10 +1276,13 @@ function cvai_rest_search( WP_REST_Request $req ) {
 	if ( $fixes ) {
 		$log_interp['korrigerade_id'] = implode( '; ', $fixes );
 	}
+	if ( $place ) {
+		$log_interp['platsfilter'] = implode( '/', array_slice( $place, 0, 4 ) ) . ( $place_cut ? ', ' . $place_cut . ' bort' : '' );
+	}
 	$log_id = cvai_log( $lang, $q, array_column( $hits, 'id' ), $log_interp, $ms, $tok_in, $tok_out, $hits ? 'ok' : 'no_hits' );
 
 	$resp = array(
-		'summary'        => sanitize_text_field( $data['sammanfattning'] ?? '' ),
+		'summary'        => $place_cut ? '' : sanitize_text_field( $data['sammanfattning'] ?? '' ), // AI:ns text kan handla om resor som platsfiltret tog bort
 		'interpretation' => $interp,
 		'hits'           => $hits,
 		'alternatives'   => $alts,
@@ -1360,6 +1378,78 @@ function cvai_resolve_hit( $cards, $id, $name ) {
 }
 
 /** Ett land på olika språk, så att \"Norge\" också fångar taggen \"norway\" osv. */
+/** Världsdelar (på våra språk) och de länder i katalogens taggar som ligger där. Europa ger inget filter. */
+function cvai_continents() {
+	return array(
+		array( 'ord' => array( 'asien', 'asia', 'aasia', 'asie', 'azië', 'azie', 'asía' ),
+			'lander' => array( 'japan', 'kina', 'vietnam', 'thailand', 'nepal', 'indien', 'sri lanka', 'bhutan', 'laos', 'kambodja', 'indonesien', 'jordanien', 'sydkorea', 'filippinerna', 'malaysia', 'turkiet' ) ),
+		array( 'ord' => array( 'afrika', 'africa', 'afrique', 'afríka' ),
+			'lander' => array( 'kap verde', 'marocko', 'sydafrika', 'tanzania', 'kenya', 'egypten', 'namibia', 'tunisien' ) ),
+		array( 'ord' => array( 'sydamerika', 'sør-amerika', 'south america', 'südamerika', 'etelä-amerikka', 'zuid-amerika', 'amérique du sud', 'latinamerika', 'latin america', 'mellanamerika', 'centralamerika', 'central america', 'karibien', 'caribbean' ),
+			'lander' => array( 'peru', 'ecuador', 'chile', 'argentina', 'brasilien', 'bolivia', 'colombia', 'costa rica', 'kuba', 'mexiko' ) ),
+		array( 'ord' => array( 'nordamerika', 'north america', 'usa', 'kanada', 'canada' ),
+			'lander' => array( 'usa', 'kanada', 'mexiko' ) ),
+		array( 'ord' => array( 'oceanien', 'oceania', 'australien', 'australia', 'nya zeeland', 'new zealand', 'neuseeland' ),
+			'lander' => array( 'australien', 'nya zeeland' ) ),
+	);
+}
+
+/**
+ * Länder (alla varianter) som tolkningens "land" pekar ut: länder, kända regioner och världsdelar.
+ * Tom lista = inget filter (ingen plats angiven, eller en plats vi inte känner igen, t.ex. Alperna).
+ */
+function cvai_place_filter( $text ) {
+	$t = ' ' . mb_strtolower( trim( $text ) ) . ' ';
+	if ( '' === trim( $t ) ) {
+		return array();
+	}
+	$out = array();
+	$hit = function ( $w ) use ( $t ) {
+		return (bool) preg_match( '/(?<![\p{L}])' . preg_quote( $w, '/' ) . '(?![\p{L}])/u', $t );
+	};
+	foreach ( cvai_vocab()['country'] as $c ) {
+		if ( $hit( $c ) ) {
+			$out = array_merge( $out, cvai_country_variants( $c ), cvai_region_to_country( $c ) );
+		}
+	}
+	foreach ( cvai_region_countries() as $reg => $c ) {
+		if ( preg_match( '/(?<![\p{L}])' . preg_quote( $reg, '/' ) . '/u', $t ) ) {
+			$out = array_merge( $out, array( $reg ), cvai_country_variants( $c ) );
+		}
+	}
+	foreach ( cvai_continents() as $k ) {
+		foreach ( $k['ord'] as $w ) {
+			if ( $hit( $w ) ) {
+				foreach ( $k['lander'] as $c ) {
+					$out = array_merge( $out, cvai_country_variants( $c ) );
+				}
+				$out[] = $w; // så att filtret gäller även om världsdelen saknar resor hos oss
+				break;
+			}
+		}
+	}
+	return array_values( array_unique( $out ) );
+}
+
+/** Land för en region- eller önamn i katalogen (t.ex. mallorca → spanien, garda → italien). */
+function cvai_region_to_country( $c ) {
+	$map = cvai_region_countries() + array( 'garda' => 'italien' );
+	return isset( $map[ $c ] ) ? cvai_country_variants( $map[ $c ] ) : array();
+}
+
+/** Ligger resan (dess land i katalogen) inom platsfiltret? Resor utan land behålls. */
+function cvai_in_place( $land, $place ) {
+	$land = array_map( 'mb_strtolower', (array) $land );
+	if ( ! $land ) {
+		return true;
+	}
+	$all = $land;
+	foreach ( $land as $l ) {
+		$all = array_merge( $all, cvai_country_variants( $l ), cvai_region_to_country( $l ) );
+	}
+	return (bool) array_intersect( $all, $place );
+}
+
 function cvai_country_variants( $c ) {
 	$groups = array(
 		array( 'sverige', 'sweden', 'schweden', 'ruotsi', 'zweden', 'suède', 'suede' ),
@@ -1373,6 +1463,21 @@ function cvai_country_variants( $c ) {
 		array( 'österrike', 'østerrike', 'østrig', 'austria', 'österreich', 'itävalta', 'oostenrijk', 'autriche' ),
 		array( 'tyskland', 'germany', 'deutschland', 'saksa', 'duitsland', 'allemagne' ),
 		array( 'ungern', 'ungarn', 'hungary', 'unkari', 'hongarije', 'hongrie' ),
+		array( 'portugal', 'portugali' ),
+		array( 'grekland', 'hellas', 'grækenland', 'greece', 'griechenland', 'kreikka', 'griekenland', 'grèce', 'grece', 'grikkland' ),
+		array( 'slovenien', 'slovenia', 'slowenien', 'slovénie', 'slovenie', 'slovenija', 'slovenië' ),
+		array( 'kroatien', 'kroatia', 'croatia', 'kroatië', 'croatie', 'kroatija' ),
+		array( 'schweiz', 'sveits', 'switzerland', 'sveitsi', 'zwitserland', 'suisse', 'sviss' ),
+		array( 'holland', 'nederland', 'nederländerna', 'nederlandene', 'netherlands', 'niederlande', 'alankomaat', 'pays-bas', 'holland' ),
+		array( 'belgien', 'belgia', 'belgium', 'belgique', 'belgië', 'belgie' ),
+		array( 'skottland', 'scotland', 'schottland', 'skotlanti', 'schotland', 'écosse', 'ecosse', 'uk', 'storbritannien', 'england', 'great britain', 'united kingdom' ),
+		array( 'malta' ),
+		array( 'bulgarien', 'bulgaria', 'bulgarie', 'bulgarije' ),
+		array( 'kap verde', 'cape verde', 'kapverden', 'kapp verde', 'kap verdi', 'cap-vert', 'cap vert', 'kaapverdië', 'kap verde-öarna' ),
+		array( 'costa rica' ),
+		array( 'kuba', 'cuba' ),
+		array( 'peru', 'pérou', 'perú' ),
+		array( 'ecuador', 'équateur' ),
 	);
 	foreach ( $groups as $g ) {
 		if ( in_array( $c, $g, true ) ) {
