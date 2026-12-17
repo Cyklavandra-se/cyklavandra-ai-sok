@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.19.0
+ * Version:     1.20.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.19.0' );
+define( 'CVAI_VERSION', '1.20.0' );
 define( 'CVAI_DB_VERSION', '4' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -904,6 +904,7 @@ function cvai_tool_schema() {
 					),
 				),
 				'sammanfattning' => array( 'type' => 'string', 'description' => '1–2 varma, konkreta meningar till kunden' ),
+				'fraga_sv'       => array( 'type' => 'string', 'description' => 'Kundens beskrivning översatt till enkel svenska, för Cykla & Vandras personal. Lämna tom ("") om beskrivningen är skriven på svenska, norska eller engelska.' ),
 				'traffar'        => array( 'type' => 'array', 'items' => $hit, 'description' => cvai_hits_range() . ' bästa resor' ),
 				'alternativ'     => array( 'type' => 'array', 'items' => $hit, 'description' => '0–' . (int) cvai_opt( 'max_alts' ) . ' alternativ som nästan passar' ),
 				'destinationer'  => array(
@@ -1246,6 +1247,10 @@ function cvai_rest_search( WP_REST_Request $req ) {
 	}
 
 	$log_interp = $interp;
+	$fraga_sv   = trim( sanitize_text_field( (string) ( $data['fraga_sv'] ?? '' ) ) );
+	if ( '' !== $fraga_sv && mb_strtolower( $fraga_sv ) !== mb_strtolower( $q ) ) { // AI:n lämnar den tom för svenska, norska och engelska
+		$log_interp['fraga_sv'] = mb_substr( $fraga_sv, 0, 800 ); // visas under frågan i sökhistoriken, inte för kunden
+	}
 	if ( $is_test ) {
 		$log_interp['kalla']  = 'jämförelse';
 		$log_interp['intern'] = 1;
@@ -1566,6 +1571,7 @@ function cvai_rest_history( WP_REST_Request $req ) {
 			'exempelknapp' => is_array( $interp ) && 'exempelknapp' === ( $interp['kalla'] ?? '' ),
 			'intern'    => is_array( $interp ) && ! empty( $interp['intern'] ),
 			'fraga'     => cvai_mask_personal( $row['query'] ),
+			'fraga_sv'  => is_array( $interp ) && ! empty( $interp['fraga_sv'] ) ? cvai_mask_personal( $interp['fraga_sv'] ) : '',
 			'status'    => $row['status'],
 			'klick'     => cvai_clicks_readable( $row['clicks'] ?? '', $titles[ $lang ] ),
 			'traffar'   => array_map(
@@ -1584,7 +1590,7 @@ function cvai_rest_history( WP_REST_Request $req ) {
 
 	if ( 'csv' === strtolower( (string) $req->get_param( 'format' ) ) ) {
 		$fh = fopen( 'php://temp', 'w+' );
-		fputcsv( $fh, array( 'tid', 'sprak', 'besokare', 'exempelknapp', 'intern', 'fraga', 'status', 'klick', 'traffar', 'tolkning', 'ms', 'tokens_in', 'tokens_ut', 'kostnad_usd' ) );
+		fputcsv( $fh, array( 'tid', 'sprak', 'besokare', 'exempelknapp', 'intern', 'fraga', 'fraga_sv', 'status', 'klick', 'traffar', 'tolkning', 'ms', 'tokens_in', 'tokens_ut', 'kostnad_usd' ) );
 		foreach ( $out as $o ) {
 			$o['traffar']  = implode( ' | ', $o['traffar'] );
 			$o['klick']    = implode( ' | ', array_map( function ( $k ) { return $k['namn'] . ' (' . $k['del'] . ' ' . $k['plats'] . ')'; }, $o['klick'] ) );
@@ -1757,6 +1763,24 @@ function cvai_rest_click( WP_REST_Request $req ) {
 		$wpdb->update( $table, array( 'clicks' => implode( ',', $clicks ) ), array( 'id' => $log_id ) );
 	}
 	return new WP_REST_Response( null, 204 );
+}
+
+/**
+ * Länk till en resa/destination i sökhistoriken: resans svenska namn, länkad till sidan på
+ * sökningens språk (den sida kunden såg). Id:t visas om sidan inte finns längre.
+ */
+function cvai_admin_trip_link( $id, $cards ) {
+	$pid = (int) substr( (string) $id, 1 );
+	$url = $cards[ $id ]['url'] ?? ( $pid ? get_permalink( $pid ) : '' );
+	$name = $cards[ $id ]['title'] ?? '';
+	if ( $pid && get_post( $pid ) ) {
+		$sv = (int) apply_filters( 'wpml_object_id', $pid, get_post_type( $pid ), true, cvai_default_lang() );
+		$name = get_the_title( $sv ? $sv : $pid );
+	}
+	if ( '' === $name ) {
+		return esc_html( $id );
+	}
+	return $url ? '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html( $name ) . '</a>' : esc_html( $name );
 }
 
 /** "P123:best:1,D9:dest:1" → läsbar lista med namn. */
@@ -2166,7 +2190,15 @@ function cvai_admin_page() {
 	$has_key  = (bool) cvai_opt( 'api_key' );
 	$from_cfg = defined( 'CVAI_API_KEY' ) && CVAI_API_KEY;
 	$table    = $wpdb->prefix . 'cvai_log';
-	$rows     = 'sokningar' === $tab ? $wpdb->get_results( "SELECT * FROM $table ORDER BY id DESC LIMIT 200" ) : array(); // phpcs:ignore
+	$sprak    = isset( $_GET['sprak'] ) ? sanitize_key( wp_unslash( $_GET['sprak'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	$log_lang = 'sokningar' === $tab ? (array) $wpdb->get_col( "SELECT DISTINCT lang FROM $table ORDER BY lang" ) : array(); // phpcs:ignore
+	if ( 'sokningar' !== $tab ) {
+		$rows = array();
+	} elseif ( $sprak ) {
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $table WHERE lang = %s ORDER BY id DESC LIMIT 200", $sprak ) ); // phpcs:ignore
+	} else {
+		$rows = $wpdb->get_results( "SELECT * FROM $table ORDER BY id DESC LIMIT 200" ); // phpcs:ignore
+	}
 	$today    = (int) get_transient( 'cvai_day_' . current_time( 'Ymd' ) );
 	$catalogs = array();
 	if ( 'jamfor' !== $tab ) {
@@ -2334,7 +2366,19 @@ function cvai_admin_page() {
 
 		<h2>Senaste sökningarna</h2>
 		<?php $kr_sum = 0; ?>
-		<p>Här ser du vad kunderna faktiskt efterfrågar – och vad de inte hittar (status <em>no_hits</em>).</p>
+		<p>Här ser du vad kunderna faktiskt efterfrågar – och vad de inte hittar (status <em>no_hits</em>). Resorna är länkar till sidan kunden såg, med det svenska namnet.</p>
+		<?php if ( count( $log_lang ) > 1 ) : ?>
+			<form method="get" style="margin:0 0 10px">
+				<input type="hidden" name="page" value="cvai">
+				<label>Språk: <select name="sprak" onchange="this.form.submit()">
+					<option value="">Alla</option>
+					<?php foreach ( $log_lang as $ll ) : ?>
+						<option value="<?php echo esc_attr( $ll ); ?>" <?php selected( $sprak, $ll ); ?>><?php echo esc_html( ucfirst( cvai_lang_name( $ll ) ) ); ?></option>
+					<?php endforeach; ?>
+				</select></label>
+				<noscript><button class="button">Visa</button></noscript>
+			</form>
+		<?php endif; ?>
 		<table class="widefat striped">
 			<thead><tr><th style="width:130px">Tid</th><th style="width:50px">Språk</th><th style="width:95px" title="Anonym kod per besökare och månad (inte IP-adress)">Besökare</th><th>Sökning</th><th>Tolkning</th><th>Träffar</th><th>Klick</th><th style="width:70px">ms</th><th style="width:80px" title="Vad anropet till Anthropic kostade. &quot;ca&quot; = uppskattat (äldre sökningar utan sparad kostnad).">Kostnad</th><th style="width:80px">Status</th></tr></thead>
 			<tbody>
@@ -2345,25 +2389,33 @@ function cvai_admin_page() {
 				<?php
 				$rl     = $r->lang ?? '';
 				$cards  = isset( $catalogs[ $rl ] ) ? array_merge( $catalogs[ $rl ]['cards'], (array) ( $catalogs[ $rl ]['dests'] ?? array() ) ) : array();
-				$titles = array();
-				foreach ( array_filter( explode( ',', (string) $r->hits ) ) as $id ) {
-					$titles[] = $cards[ $id ]['title'] ?? $id;
-				}
 				$interp = json_decode( (string) $r->interpretation, true );
 				list( $kr, $exakt ) = cvai_row_cost_kr( $r, $interp );
 				if ( null !== $kr ) {
 					$kr_sum += $kr;
 				}
-				$visa = is_array( $interp ) ? array_diff_key( $interp, array_flip( array( 'usd', 'modell' ) ) ) : array();
+				$visa = is_array( $interp ) ? array_diff_key( $interp, array_flip( array( 'usd', 'modell', 'fraga_sv' ) ) ) : array();
+				$fsv  = is_array( $interp ) ? (string) ( $interp['fraga_sv'] ?? '' ) : '';
 				?>
 				<tr>
 					<td><?php echo esc_html( $r->created ); ?></td>
 					<td><?php echo esc_html( $rl ); ?></td>
 					<td><code><?php echo esc_html( $r->visitor ?? '' ); ?></code></td>
-					<td><?php echo esc_html( $r->query ); ?><?php echo is_array( $interp ) && 'exempelknapp' === ( $interp['kalla'] ?? '' ) ? ' <em style="color:#646970">(exempelknapp)</em>' : ''; ?><?php echo is_array( $interp ) && ! empty( $interp['intern'] ) ? ' <em style="color:#646970">(intern)</em>' : ''; ?></td>
+					<td><?php echo esc_html( $r->query ); ?><?php echo is_array( $interp ) && 'exempelknapp' === ( $interp['kalla'] ?? '' ) ? ' <em style="color:#646970">(exempelknapp)</em>' : ''; ?><?php echo is_array( $interp ) && ! empty( $interp['intern'] ) ? ' <em style="color:#646970">(intern)</em>' : ''; ?>
+						<?php if ( '' !== $fsv ) : ?>
+							<div style="color:#646970;font-style:italic;margin-top:4px" title="Översatt av AI:n">Svenska: <?php echo esc_html( $fsv ); ?></div>
+						<?php elseif ( ! in_array( cvai_norm_lang( $rl ), array( 'sv', 'nb', 'en' ), true ) ) : ?>
+							<div style="margin-top:4px"><a href="<?php echo esc_url( 'https://translate.google.com/?sl=auto&tl=sv&op=translate&text=' . rawurlencode( $r->query ) ); ?>" target="_blank" rel="noopener noreferrer">Översätt</a></div>
+						<?php endif; ?></td>
 					<td><?php echo esc_html( implode( ' · ', $visa ) ); ?></td>
-					<td><?php echo esc_html( implode( ', ', $titles ) ); ?></td>
-					<td><?php echo esc_html( implode( ', ', array_map( function ( $k ) { return $k['namn'] . ' (' . $k['del'] . ')'; }, cvai_clicks_readable( $r->clicks ?? '', wp_list_pluck( $cards, 'title' ) ) ) ) ); ?></td>
+					<td><?php echo implode( ', ', array_map( function ( $id ) use ( $cards ) { return cvai_admin_trip_link( $id, $cards ); }, array_filter( explode( ',', (string) $r->hits ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
+					<td><?php
+					$del_names = array( 'best' => 'bäst', 'also' => 'alternativ', 'dest' => 'destination' );
+					echo implode( ', ', array_map( function ( $c ) use ( $cards, $del_names ) { // phpcs:ignore WordPress.Security.EscapeOutput
+						$p = explode( ':', $c );
+						return cvai_admin_trip_link( $p[0], $cards ) . ' (' . esc_html( $del_names[ $p[1] ?? '' ] ?? ( $p[1] ?? '' ) ) . ')';
+					}, array_filter( explode( ',', (string) ( $r->clicks ?? '' ) ) ) ) );
+					?></td>
 					<td><?php echo (int) $r->ms; ?></td>
 					<td style="white-space:nowrap"><?php echo null === $kr ? '–' : esc_html( ( $exakt ? '' : 'ca ' ) . number_format_i18n( $kr, 2 ) . ' kr' ); ?></td>
 					<td><?php echo esc_html( $r->status ); ?></td>
