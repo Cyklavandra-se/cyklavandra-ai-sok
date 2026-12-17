@@ -49,3 +49,14 @@
 .cvai-why strong{color:var(--cvai-green)}
 .cvai-more{color:var(--cvai-accent)!important;font-weight:600;text-decoration:none;font-size:14.5px}
 @media (max-width:640px){.cvai-chips{grid-template-columns:1fr}.cvai-card{grid-template-columns:1fr}.cvai-img img{height:170px;min-height:0}}
+
+/* Bevakning: "Vi har ingen sådan resa än" */
+.cvai-watch{margin:18px 0 6px;padding:16px 18px;background:var(--cvai-card,#fff);border:1px solid var(--cvai-border,#e2ddd0);border-radius:var(--cvai-radius,14px)}
+.cvai-watch-h{margin:0 0 4px!important;font-size:1.1em!important;color:var(--cvai-text,#1f2a24)}
+.cvai-watch p{margin:0 0 10px;color:var(--cvai-text,#1f2a24)}
+.cvai-watch-row{display:flex;gap:8px;flex-wrap:wrap}
+.cvai-watch-email{flex:1 1 240px;min-width:0;padding:10px 12px!important;border:1px solid var(--cvai-border,#e2ddd0)!important;border-radius:10px!important;font:inherit!important;background:#fff!important;color:#1f2a24!important;height:auto!important}
+.cvai-watch-ok{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:.88em;color:var(--cvai-muted,#5d6a62);line-height:1.4}
+.cvai-watch-ok input{margin-top:3px;flex:none}
+.cvai-watch-msg{margin-top:8px}
+.cvai-watch-thanks{margin:0!important;font-weight:600}
