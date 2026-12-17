@@ -63,9 +63,37 @@
 		if (!(d.hits && d.hits.length) && !(d.alternatives && d.alternatives.length)) {
 			html += '<p>' + esc(t('none', 'Vi hittade ingen resa som passar riktigt.')) + '</p>';
 		}
+		// Ingen resa: kunden kan lämna sin e-post och få besked när en passande resa finns.
+		if (d.bevaka && d.sok && d.token) {
+			html += '<form class="cvai-watch" novalidate>' +
+				'<h3 class="cvai-watch-h">' + esc(t('watch_title', 'Vi har ingen sådan resa än')) + '</h3>' +
+				'<p>' + esc(t('watch_text', 'Vill du att vi hör av oss när vi har en resa som passar din sökning?')) + '</p>' +
+				'<div class="cvai-watch-row"><input type="email" class="cvai-watch-email" required autocomplete="email" placeholder="' + esc(t('watch_email', 'Din e-postadress')) + '" aria-label="' + esc(t('watch_email', 'Din e-postadress')) + '">' +
+				'<button type="submit" class="cvai-go cvai-watch-go">' + esc(t('watch_button', 'Bevaka')) + '</button></div>' +
+				'<label class="cvai-watch-ok"><input type="checkbox" class="cvai-watch-consent"> ' + esc(t('watch_consent', '')) + '</label>' +
+				'<div class="cvai-watch-msg" aria-live="polite"></div></form>';
+		}
 		out.innerHTML = html;
 		out.setAttribute('data-sok', d.sok || '');
 		out.setAttribute('data-token', d.token || '');
+		var wf = out.querySelector('.cvai-watch');
+		if (wf) wf.addEventListener('submit', function (e) {
+			e.preventDefault();
+			var em = wf.querySelector('.cvai-watch-email').value.trim();
+			var ok = wf.querySelector('.cvai-watch-consent').checked;
+			var msg = wf.querySelector('.cvai-watch-msg');
+			if (!ok || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { msg.innerHTML = '<span class="cvai-err">' + esc(t('watch_err', 'Ange en giltig e-postadress och kryssa i rutan.')) + '</span>'; return; }
+			var b = wf.querySelector('.cvai-watch-go'); b.disabled = true;
+			fetch((data.endpoint || '').replace(/search\/?$/, 'bevaka'), {
+				method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ sok: Number(d.sok), token: d.token, email: em, samtycke: true, lang: data.lang || '' })
+			}).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+				.then(function (res) {
+					if (!res.ok) throw new Error(res.j.error || t('watch_err', ''));
+					wf.innerHTML = '<p class="cvai-watch-thanks">' + esc(t('watch_thanks', 'Tack! Vi hör av oss när vi har en resa som passar.')) + '</p>';
+				})
+				.catch(function (err) { b.disabled = false; msg.innerHTML = '<span class="cvai-err">' + esc(err.message || t('err_generic', 'Något gick fel.')) + '</span>'; });
+		});
 	}
 
 	// Sparat resultat i fliken (sessionStorage), så att det finns kvar när kunden går tillbaka.

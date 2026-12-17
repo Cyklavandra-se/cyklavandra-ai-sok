@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.20.0
+ * Version:     1.21.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,8 +25,8 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.20.0' );
-define( 'CVAI_DB_VERSION', '4' );
+define( 'CVAI_VERSION', '1.21.0' );
+define( 'CVAI_DB_VERSION', '5' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
 
@@ -195,6 +195,28 @@ function cvai_install() {
 			clicks TEXT NULL,
 			PRIMARY KEY  (id),
 			KEY created (created)
+		) $charset;"
+	);
+	// Bevakningar: kunder som vill ha besked när en resa de sökte finns (DB-version 5).
+	$watch = $wpdb->prefix . 'cvai_watch';
+	dbDelta(
+		"CREATE TABLE $watch (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			created DATETIME NOT NULL,
+			email VARCHAR(190) NOT NULL DEFAULT '',
+			lang VARCHAR(10) NOT NULL DEFAULT '',
+			query TEXT NOT NULL,
+			query_sv TEXT NULL,
+			place VARCHAR(190) NOT NULL DEFAULT '',
+			place_key VARCHAR(100) NOT NULL DEFAULT '',
+			activity VARCHAR(100) NOT NULL DEFAULT '',
+			type VARCHAR(10) NOT NULL DEFAULT '',
+			log_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			status VARCHAR(20) NOT NULL DEFAULT 'aktiv',
+			notified DATETIME NULL,
+			PRIMARY KEY  (id),
+			KEY email (email),
+			KEY place_key (place_key)
 		) $charset;"
 	);
 	if ( false === get_option( 'cvai_options' ) ) {
@@ -959,6 +981,15 @@ add_action(
 		);
 		register_rest_route(
 			'cvai/v1',
+			'/bevaka',
+			array(
+				'methods'             => 'POST',
+				'callback'            => 'cvai_rest_watch',
+				'permission_callback' => '__return_true',
+			)
+		);
+		register_rest_route(
+			'cvai/v1',
 			'/klick',
 			array(
 				'methods'             => 'POST',
@@ -1287,6 +1318,7 @@ function cvai_rest_search( WP_REST_Request $req ) {
 	$log_id = cvai_log( $lang, $q, array_column( $hits, 'id' ), $log_interp, $ms, $tok_in, $tok_out, $hits ? 'ok' : 'no_hits' );
 
 	$resp = array(
+		'bevaka'         => ! $hits && ! $alts && ! $is_test, // visa rutan "Vi har ingen sådan resa än"
 		'summary'        => $place_cut ? '' : sanitize_text_field( $data['sammanfattning'] ?? '' ), // AI:ns text kan handla om resor som platsfiltret tog bort
 		'interpretation' => $interp,
 		'hits'           => $hits,
@@ -1585,12 +1617,13 @@ function cvai_rest_history( WP_REST_Request $req ) {
 			'tokens_in' => (int) $row['tokens_in'],
 			'tokens_ut' => (int) $row['tokens_out'],
 			'kostnad_usd' => is_array( $interp ) && isset( $interp['usd'] ) ? (float) $interp['usd'] : null,
+			'bevakning' => is_array( $interp ) && ! empty( $interp['bevakning'] ), // kunden bad om besked (e-post följer aldrig med)
 		);
 	}
 
 	if ( 'csv' === strtolower( (string) $req->get_param( 'format' ) ) ) {
 		$fh = fopen( 'php://temp', 'w+' );
-		fputcsv( $fh, array( 'tid', 'sprak', 'besokare', 'exempelknapp', 'intern', 'fraga', 'fraga_sv', 'status', 'klick', 'traffar', 'tolkning', 'ms', 'tokens_in', 'tokens_ut', 'kostnad_usd' ) );
+		fputcsv( $fh, array( 'tid', 'sprak', 'besokare', 'exempelknapp', 'intern', 'fraga', 'fraga_sv', 'status', 'klick', 'traffar', 'tolkning', 'ms', 'tokens_in', 'tokens_ut', 'kostnad_usd', 'bevakning' ) );
 		foreach ( $out as $o ) {
 			$o['traffar']  = implode( ' | ', $o['traffar'] );
 			$o['klick']    = implode( ' | ', array_map( function ( $k ) { return $k['namn'] . ' (' . $k['del'] . ' ' . $k['plats'] . ')'; }, $o['klick'] ) );
@@ -1629,6 +1662,9 @@ add_action(
 add_action(
 	'cvai_cleanup_log',
 	function () {
+		// Bevakningar sparas högst två år (det står i samtyckestexten), oberoende av loggens inställning.
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}cvai_watch WHERE created < %s", wp_date( 'Y-m-d H:i:s', strtotime( '-2 years' ) ) ) );
 		$months = (int) cvai_opt( 'log_months' );
 		if ( $months <= 0 ) {
 			return;
@@ -1765,6 +1801,170 @@ function cvai_rest_click( WP_REST_Request $req ) {
 	return new WP_REST_Response( null, 204 );
 }
 
+/* -------------------------------------------------------------------------
+ * Bevakningar: "Vi har ingen sådan resa än – vill du ha besked?"
+ * ---------------------------------------------------------------------- */
+
+/** Vandring, cykel eller okänt utifrån AI:ns tolkning av aktiviteten (alla språk). */
+function cvai_watch_type( $activity ) {
+	$a    = mb_strtolower( (string) $activity );
+	$hike = (bool) preg_match( '/vandr|fottur|vandre|hik|walk|wander|vaell|randonn|gang|göng/u', $a );
+	$bike = (bool) preg_match( '/cykl|cykel|sykl|sykk|bike|cycl|rad|fiets|pyör|vélo|velo|gravel|hjól/u', $a );
+	return ( $hike xor $bike ) ? ( $hike ? 'hike' : 'bike' ) : '';
+}
+
+/** Gruppnyckel för området: första landet som platsfiltret känner igen, annars texten. */
+function cvai_watch_place_key( $place ) {
+	$pf = cvai_place_filter( (string) $place );
+	return mb_substr( $pf ? $pf[0] : mb_strtolower( trim( (string) $place ) ), 0, 100 );
+}
+
+function cvai_watch_unsub_token( $id, $email ) {
+	return substr( hash_hmac( 'sha256', 'cvai-watch|' . $id . '|' . strtolower( $email ), wp_salt( 'auth' ) ), 0, 32 );
+}
+
+function cvai_watch_unsub_url( $id, $email ) {
+	return add_query_arg( array( 'action' => 'cvai_avreg', 'id' => (int) $id, 't' => cvai_watch_unsub_token( $id, $email ) ), admin_url( 'admin-post.php' ) );
+}
+
+/** POST /cvai/v1/bevaka {sok, token, email, samtycke} – sparar en bevakning kopplad till sökningen. */
+function cvai_rest_watch( WP_REST_Request $req ) {
+	$log_id = (int) $req->get_param( 'sok' );
+	$lang   = sanitize_key( (string) $req->get_param( 'lang' ) );
+	$fail   = function ( $code ) use ( $lang ) {
+		return new WP_REST_Response( array( 'error' => cvai_t( 'watch_err', $lang ? $lang : cvai_default_lang() ) ), $code );
+	};
+	if ( ! cvai_same_origin() ) {
+		return $fail( 403 );
+	}
+	$email = sanitize_email( (string) $req->get_param( 'email' ) );
+	if ( ! $email || ! is_email( $email ) || ! rest_sanitize_boolean( $req->get_param( 'samtycke' ) ) ) {
+		return $fail( 400 );
+	}
+	if ( $log_id <= 0 || ! hash_equals( cvai_click_token( $log_id ), (string) $req->get_param( 'token' ) ) ) {
+		return $fail( 400 );
+	}
+	$rl  = 'cvai_wrl_' . md5( cvai_client_ip() );
+	$cnt = (int) get_transient( $rl );
+	if ( $cnt >= 10 ) {
+		return $fail( 429 );
+	}
+	set_transient( $rl, $cnt + 1, HOUR_IN_SECONDS );
+
+	global $wpdb;
+	$log = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}cvai_log WHERE id = %d", $log_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! $log || strtotime( $log->created ) < strtotime( current_time( 'mysql' ) ) - DAY_IN_SECONDS ) {
+		return $fail( 404 );
+	}
+	$interp = json_decode( (string) $log->interpretation, true );
+	$interp = is_array( $interp ) ? $interp : array();
+	$place  = (string) ( $interp['land'] ?? '' );
+	$act    = (string) ( $interp['aktivitet'] ?? '' );
+	$row    = array(
+		'created'   => current_time( 'mysql' ),
+		'email'     => strtolower( $email ),
+		'lang'      => (string) $log->lang,
+		'query'     => (string) $log->query,
+		'query_sv'  => (string) ( $interp['fraga_sv'] ?? '' ),
+		'place'     => mb_substr( $place, 0, 190 ),
+		'place_key' => cvai_watch_place_key( $place ),
+		'activity'  => mb_substr( $act, 0, 100 ),
+		'type'      => cvai_watch_type( $act ),
+		'log_id'    => $log_id,
+		'status'    => 'aktiv',
+	);
+	$table = $wpdb->prefix . 'cvai_watch';
+	// Samma e-post och samma område/aktivitet: uppdatera i stället för att spara en dubblett.
+	$old = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $table WHERE email = %s AND place_key = %s AND type = %s AND status = 'aktiv'", $row['email'], $row['place_key'], $row['type'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( $old ) {
+		$wpdb->update( $table, $row, array( 'id' => $old ) );
+	} else {
+		$wpdb->insert( $table, $row );
+	}
+	$interp['bevakning'] = 1;
+	$wpdb->update( $wpdb->prefix . 'cvai_log', array( 'interpretation' => wp_json_encode( $interp, JSON_UNESCAPED_UNICODE ) ), array( 'id' => $log_id ) );
+	return new WP_REST_Response( array( 'ok' => true ), 200 );
+}
+
+/** Avregistreringslänken i mejlen: tar bort alla bevakningar för e-postadressen. */
+function cvai_watch_unsubscribe() {
+	global $wpdb;
+	$id    = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification
+	$t     = isset( $_GET['t'] ) ? sanitize_text_field( wp_unslash( $_GET['t'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	$table = $wpdb->prefix . 'cvai_watch';
+	$row   = $id ? $wpdb->get_row( $wpdb->prepare( "SELECT id, email, lang FROM $table WHERE id = %d", $id ) ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$lang  = $row ? $row->lang : cvai_default_lang();
+	if ( $row && hash_equals( cvai_watch_unsub_token( $row->id, $row->email ), $t ) ) {
+		$wpdb->delete( $table, array( 'email' => $row->email ) );
+	}
+	// Även en redan använd länk visar samma besked (raden är borta).
+	wp_die( esc_html( cvai_t( 'unsub_done', $lang ) ), 'Cykla & Vandra', array( 'response' => 200, 'link_url' => home_url( '/' ), 'link_text' => 'cyklavandra.se' ) );
+}
+add_action( 'admin_post_nopriv_cvai_avreg', 'cvai_watch_unsubscribe' );
+add_action( 'admin_post_cvai_avreg', 'cvai_watch_unsubscribe' );
+
+/**
+ * Aktiva bevakningar grupperade per språk, område och aktivitet, med resor i den svenska
+ * katalogen som nu matchar (samma plats och aktivitet).
+ */
+function cvai_watch_groups() {
+	global $wpdb;
+	$rows   = $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}cvai_watch WHERE status = 'aktiv' ORDER BY created DESC" ); // phpcs:ignore
+	$groups = array();
+	foreach ( (array) $rows as $r ) {
+		$k = $r->lang . '|' . $r->place_key . '|' . $r->type;
+		if ( ! isset( $groups[ $k ] ) ) {
+			$groups[ $k ] = array( 'key' => $k, 'lang' => $r->lang, 'place' => $r->place ? $r->place : '(inget område)', 'type' => $r->type, 'rows' => array(), 'matches' => array() );
+		}
+		$groups[ $k ]['rows'][] = $r;
+	}
+	$catalogs = array();
+	foreach ( $groups as $k => $g ) {
+		$pf = cvai_place_filter( $g['place'] );
+		if ( ! $pf ) {
+			continue;
+		}
+		if ( ! isset( $catalogs[ $g['lang'] ] ) ) {
+			$catalogs[ $g['lang'] ] = cvai_get_catalog( $g['lang'] );
+		}
+		$cat = $catalogs[ $g['lang'] ];
+		foreach ( (array) ( $cat['items'] ?? array() ) as $id => $it ) {
+			if ( empty( $it['land'] ) || ! cvai_in_place( $it['land'], $pf ) ) {
+				continue;
+			}
+			// Fel aktivitet bort; resor utan aktivitetstagg behålls (som i förfiltret).
+			if ( ( 'hike' === $g['type'] && empty( $it['hike'] ) && ! empty( $it['bike'] ) ) || ( 'bike' === $g['type'] && empty( $it['bike'] ) && ! empty( $it['hike'] ) ) ) {
+				continue;
+			}
+			if ( isset( $cat['cards'][ $id ] ) ) {
+				$groups[ $k ]['matches'][ $id ] = $cat['cards'][ $id ];
+			}
+		}
+	}
+	return $groups;
+}
+
+/** Skickar bevakningsmejlet till en grupp (ett mejl per person) och markerar dem som meddelade. */
+function cvai_watch_send( $group, $subject, $body, $trip_ids ) {
+	global $wpdb;
+	$lines = array();
+	foreach ( $trip_ids as $id ) {
+		if ( isset( $group['matches'][ $id ] ) ) {
+			$lines[] = '- ' . $group['matches'][ $id ]['title'] . ': ' . $group['matches'][ $id ]['url'];
+		}
+	}
+	$sent = 0;
+	foreach ( $group['rows'] as $r ) {
+		$text = strtr( $body, array( '{fraga}' => $r->query, '{resor}' => implode( "\n", $lines ) ) );
+		$text .= "\n\n" . strtr( cvai_t( 'mail_unsub', $r->lang ), array( '{avregistrera}' => cvai_watch_unsub_url( $r->id, $r->email ) ) );
+		if ( wp_mail( $r->email, $subject, $text, array( 'Reply-To: ' . get_option( 'admin_email' ) ) ) ) {
+			$wpdb->update( $wpdb->prefix . 'cvai_watch', array( 'status' => 'meddelad', 'notified' => current_time( 'mysql' ) ), array( 'id' => $r->id ) );
+			$sent++;
+		}
+	}
+	return $sent;
+}
+
 /**
  * Länk till en resa/destination i sökhistoriken: resans svenska namn, länkad till sidan på
  * sökningens språk (den sida kunden såg). Id:t visas om sidan inte finns längre.
@@ -1862,6 +2062,82 @@ function cvai_rest_compare( WP_REST_Request $req ) {
 		),
 		200
 	);
+}
+
+/** Fliken "Bevakningar": kunder som vill ha besked när en resa finns, per språk, område och aktivitet. */
+function cvai_watch_page( $groups ) {
+	global $wpdb;
+	$msg = '';
+	if ( isset( $_POST['cvai_watch_send'] ) && check_admin_referer( 'cvai_watch' ) ) {
+		$k = sanitize_text_field( wp_unslash( $_POST['grupp'] ?? '' ) );
+		if ( isset( $groups[ $k ] ) ) {
+			$ids  = array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['resor'] ?? array() ) );
+			$sent = cvai_watch_send( $groups[ $k ], sanitize_text_field( wp_unslash( $_POST['amne'] ?? '' ) ), sanitize_textarea_field( wp_unslash( $_POST['text'] ?? '' ) ), $ids );
+			$msg  = $sent . ' mejl skickade.';
+			$groups = cvai_watch_groups();
+		}
+	}
+	if ( isset( $_POST['cvai_watch_delete'] ) && check_admin_referer( 'cvai_watch' ) ) {
+		$wpdb->delete( $wpdb->prefix . 'cvai_watch', array( 'id' => (int) $_POST['cvai_watch_delete'] ) );
+		$msg    = 'Bevakningen är borttagen.';
+		$groups = cvai_watch_groups();
+	}
+	$types = array( 'hike' => 'vandring', 'bike' => 'cykel', '' => 'alla aktiviteter' );
+	$sent_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}cvai_watch WHERE status = 'meddelad'" ); // phpcs:ignore
+	?>
+	<?php if ( $msg ) : ?><div class="notice notice-success inline"><p><?php echo esc_html( $msg ); ?></p></div><?php endif; ?>
+	<p>När sökningen inte hittar någon resa kan kunden lämna sin e-post för att få besked när en passande resa finns. Bevakningarna grupperas per språk, område och aktivitet. Matchande resor är resor i katalogen som nu ligger i området (och har rätt aktivitet). Mejlet skickas ett per person, med kundens egen fråga och en avregistreringslänk. Bevakningar raderas automatiskt efter två år.</p>
+	<?php if ( ! $groups ) : ?>
+		<p><em>Inga aktiva bevakningar.</em><?php echo $sent_count ? esc_html( ' ' . $sent_count . ' har redan fått besked.' ) : ''; ?></p>
+		<?php return; ?>
+	<?php endif; ?>
+	<?php
+	uasort( $groups, function ( $a, $b ) {
+		return ( ! empty( $b['matches'] ) <=> ! empty( $a['matches'] ) ) ?: count( $b['rows'] ) <=> count( $a['rows'] );
+	} );
+	foreach ( $groups as $g ) :
+		$lang = $g['lang'];
+		?>
+		<div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:12px 16px;margin:14px 0">
+			<h3 style="margin:0 0 6px"><?php echo esc_html( $g['place'] . ' · ' . $types[ $g['type'] ] . ' · ' . ucfirst( cvai_lang_name( $lang ) ) . ' · ' . count( $g['rows'] ) . ( 1 === count( $g['rows'] ) ? ' person' : ' personer' ) ); ?></h3>
+			<table class="widefat striped" style="margin:8px 0">
+				<thead><tr><th style="width:120px">Datum</th><th>Fråga</th><th style="width:220px">E-post</th><th style="width:90px"></th></tr></thead>
+				<tbody>
+				<?php foreach ( $g['rows'] as $r ) : ?>
+					<tr>
+						<td><?php echo esc_html( substr( $r->created, 0, 10 ) ); ?></td>
+						<td><?php echo esc_html( $r->query ); ?><?php if ( $r->query_sv ) : ?><div style="color:#646970;font-style:italic">Svenska: <?php echo esc_html( $r->query_sv ); ?></div><?php endif; ?></td>
+						<td><?php echo esc_html( $r->email ); ?></td>
+						<td><form method="post" onsubmit="return confirm('Ta bort bevakningen?')"><?php wp_nonce_field( 'cvai_watch' ); ?><button class="button-link" name="cvai_watch_delete" value="<?php echo (int) $r->id; ?>">Ta bort</button></form></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+			<?php if ( ! $g['matches'] ) : ?>
+				<p class="description">Inga resor matchar ännu<?php echo '(inget område)' === $g['place'] ? ' – kunden angav inget område, så det här får du bedöma själv utifrån frågorna' : ''; ?>.</p>
+			<?php else : ?>
+				<details>
+					<summary style="cursor:pointer"><strong><?php echo esc_html( count( $g['matches'] ) . ( 1 === count( $g['matches'] ) ? ' resa matchar nu' : ' resor matchar nu' ) ); ?></strong> – välj resor och skicka besked</summary>
+					<form method="post" style="margin-top:10px">
+						<?php wp_nonce_field( 'cvai_watch' ); ?>
+						<input type="hidden" name="grupp" value="<?php echo esc_attr( $g['key'] ); ?>">
+						<p>
+						<?php foreach ( $g['matches'] as $id => $c ) : ?>
+							<label style="display:block"><input type="checkbox" name="resor[]" value="<?php echo esc_attr( $id ); ?>" checked> <a href="<?php echo esc_url( $c['url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $c['title'] ); ?></a></label>
+						<?php endforeach; ?>
+						</p>
+						<p><label>Ämne<br><input type="text" class="large-text" name="amne" value="<?php echo esc_attr( cvai_t( 'mail_subject', $lang ) ); ?>"></label></p>
+						<p><label>Text (<code>{fraga}</code> = kundens fråga, <code>{resor}</code> = de valda resorna; avregistreringslänken läggs till automatiskt)<br>
+							<textarea class="large-text" rows="10" name="text"><?php echo esc_textarea( cvai_t( 'mail_body', $lang ) ); ?></textarea></label></p>
+						<p><button class="button button-primary" name="cvai_watch_send" value="1" onclick="return confirm('Skicka mejlet till <?php echo (int) count( $g['rows'] ); ?> person(er)?')">Skicka till <?php echo esc_html( count( $g['rows'] ) . ( 1 === count( $g['rows'] ) ? ' person' : ' personer' ) ); ?></button>
+							<span class="description">Mejlen skickas från sajten med svarsadress <?php echo esc_html( get_option( 'admin_email' ) ); ?>.</span></p>
+					</form>
+				</details>
+			<?php endif; ?>
+		</div>
+	<?php endforeach; ?>
+	<?php if ( $sent_count ) : ?><p class="description"><?php echo esc_html( $sent_count . ' bevakningar har redan fått besked (sparas till de är två år gamla).' ); ?></p><?php endif; ?>
+	<?php
 }
 
 /** Fliken "Jämför upplägg" på adminsidan AI-sök. */
@@ -2183,7 +2459,7 @@ function cvai_admin_page() {
 	}
 
 	$tab      = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'sokningar';
-	if ( ! in_array( $tab, array( 'sokningar', 'installningar', 'jamfor' ), true ) ) {
+	if ( ! in_array( $tab, array( 'sokningar', 'installningar', 'jamfor', 'bevakningar' ), true ) ) {
 		$tab = 'sokningar';
 	}
 	$o        = wp_parse_args( get_option( 'cvai_options', array() ), cvai_defaults() );
@@ -2201,7 +2477,7 @@ function cvai_admin_page() {
 	}
 	$today    = (int) get_transient( 'cvai_day_' . current_time( 'Ymd' ) );
 	$catalogs = array();
-	if ( 'jamfor' !== $tab ) {
+	if ( ! in_array( $tab, array( 'jamfor', 'bevakningar' ), true ) ) {
 		foreach ( array_keys( $langs ) as $l ) {
 			$catalogs[ $l ] = cvai_get_catalog( $l );
 		}
@@ -2211,12 +2487,22 @@ function cvai_admin_page() {
 		<h1>AI-sök</h1>
 		<?php settings_errors(); // "Inställningarna sparades" visas inte automatiskt utanför menyn Inställningar. ?>
 		<nav class="nav-tab-wrapper" style="margin-bottom:12px">
-			<?php foreach ( array( 'sokningar' => 'Sökningar', 'installningar' => 'Inställningar', 'jamfor' => 'Jämför upplägg' ) as $t => $namn ) : ?>
+			<?php
+			$w_groups = cvai_watch_groups();
+			$w_match  = count( array_filter( $w_groups, function ( $g ) { return ! empty( $g['matches'] ); } ) );
+			$w_count  = array_sum( array_map( function ( $g ) { return count( $g['rows'] ); }, $w_groups ) );
+			?>
+			<?php foreach ( array( 'sokningar' => 'Sökningar', 'bevakningar' => 'Bevakningar' . ( $w_count ? ' (' . $w_count . ')' : '' ), 'installningar' => 'Inställningar', 'jamfor' => 'Jämför upplägg' ) as $t => $namn ) : ?>
 				<a class="nav-tab <?php echo $t === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'sokningar' === $t ? 'admin.php?page=cvai' : 'admin.php?page=cvai&tab=' . $t ) ); ?>"><?php echo esc_html( $namn ); ?></a>
 			<?php endforeach; ?>
 		</nav>
+		<?php if ( $w_match && 'bevakningar' !== $tab ) : ?>
+			<div class="notice notice-info inline"><p><?php echo esc_html( $w_match . ( 1 === $w_match ? ' område' : ' områden' ) . ' med bevakningar har nu resor som matchar.' ); ?> <a href="<?php echo esc_url( admin_url( 'admin.php?page=cvai&tab=bevakningar' ) ); ?>">Visa bevakningar</a></p></div>
+		<?php endif; ?>
 		<?php if ( 'jamfor' === $tab ) : ?>
 			<?php cvai_compare_page(); ?>
+		<?php elseif ( 'bevakningar' === $tab ) : ?>
+			<?php cvai_watch_page( $w_groups ); ?>
 		<?php elseif ( 'installningar' === $tab ) : ?>
 		<p>Lägg shortcoden <code>[cv_ai_sok]</code> på startsidan i varje språk (t.ex. i ett Avada Text Block). Rubrik och ingress skriver du själv ovanför. Sökrutan, knappar och resultat visas automatiskt på sidans språk.</p>
 		<p>Valfria attribut: <code>platshallare="…"</code>, <code>knapp="…"</code>, <code>exempel="nej"</code>, <code>exempelfragor="Fråga 1|Fråga 2|Fråga 3"</code> (egna exempel för just den sidan – praktiskt per språk).</p>
@@ -2394,14 +2680,14 @@ function cvai_admin_page() {
 				if ( null !== $kr ) {
 					$kr_sum += $kr;
 				}
-				$visa = is_array( $interp ) ? array_diff_key( $interp, array_flip( array( 'usd', 'modell', 'fraga_sv' ) ) ) : array();
+				$visa = is_array( $interp ) ? array_diff_key( $interp, array_flip( array( 'usd', 'modell', 'fraga_sv', 'bevakning' ) ) ) : array();
 				$fsv  = is_array( $interp ) ? (string) ( $interp['fraga_sv'] ?? '' ) : '';
 				?>
 				<tr>
 					<td><?php echo esc_html( $r->created ); ?></td>
 					<td><?php echo esc_html( $rl ); ?></td>
 					<td><code><?php echo esc_html( $r->visitor ?? '' ); ?></code></td>
-					<td><?php echo esc_html( $r->query ); ?><?php echo is_array( $interp ) && 'exempelknapp' === ( $interp['kalla'] ?? '' ) ? ' <em style="color:#646970">(exempelknapp)</em>' : ''; ?><?php echo is_array( $interp ) && ! empty( $interp['intern'] ) ? ' <em style="color:#646970">(intern)</em>' : ''; ?>
+					<td><?php echo esc_html( $r->query ); ?><?php echo is_array( $interp ) && 'exempelknapp' === ( $interp['kalla'] ?? '' ) ? ' <em style="color:#646970">(exempelknapp)</em>' : ''; ?><?php echo is_array( $interp ) && ! empty( $interp['intern'] ) ? ' <em style="color:#646970">(intern)</em>' : ''; ?><?php echo is_array( $interp ) && ! empty( $interp['bevakning'] ) ? ' <em style="color:#2271b1">(bevakning)</em>' : ''; ?>
 						<?php if ( '' !== $fsv ) : ?>
 							<div style="color:#646970;font-style:italic;margin-top:4px" title="Översatt av AI:n">Svenska: <?php echo esc_html( $fsv ); ?></div>
 						<?php elseif ( ! in_array( cvai_norm_lang( $rl ), array( 'sv', 'nb', 'en' ), true ) ) : ?>
