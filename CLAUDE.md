@@ -42,7 +42,7 @@ här sökningen ska bli grunden till en ny förstasida.
     Kolumnen `visitor` = `cvai_visitor_id()` (HMAC av IP + månad med `wp_salt`), aldrig rå IP.
     Frågor på andra språk än sv/nb/en får `fraga_sv` (AI:n översätter i verktygsfältet `fraga_sv`) i tolkningen och exporten;
     adminlistan visar den under frågan, länkar resor via `cvai_admin_trip_link()` och har språkväljaren `sprak`.
-    Exempelsvar sparas i transient `cvai_ex_…` (`cvai_example_cache_key()`: språk, text, `cvai_cat_ver`, version, inställningar; 24 h)
+    Exempelsvar sparas i transient `cvai_ex_…` (`cvai_example_cache_key()`: språk, text, md5 av katalogtexten, version, inställningar; 24 h)
     när texten är en av språkets exempelfrågor (`cvai_is_example_text()`); loggas med `svar: sparat`, kostnad 0.
     Sökningar från exempelknapparna skickar `exempel: true` och loggas med `kalla: exempelknapp` i tolkningen
     (fältet `exempelknapp` i exporten).
