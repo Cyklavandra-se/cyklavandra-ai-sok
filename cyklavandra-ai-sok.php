@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.22.0
+ * Version:     1.22.1
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.22.0' );
+define( 'CVAI_VERSION', '1.22.1' );
 define( 'CVAI_DB_VERSION', '5' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -1358,7 +1358,10 @@ function cvai_example_cache_key( $q, $lang ) {
 	foreach ( array( 'model', 'extra_rules', 'max_hits', 'max_alts', 'catalog_mode', 'prefilter', 'include_events', 'include_dests', 'dest_parent', 'show_images' ) as $k ) {
 		$opts[ $k ] = cvai_opt( $k );
 	}
-	return 'cvai_ex_' . md5( implode( '|', array( $lang, mb_strtolower( trim( $q ) ), (int) get_option( 'cvai_cat_ver', 1 ), CVAI_VERSION, wp_json_encode( $opts ) ) ) );
+	// Katalogens innehåll (inte cvai_cat_ver, som ändras när vilken sida som helst sparas).
+	$cat = cvai_get_catalog( $lang );
+	$sig = md5( (string) ( $cat['text'] ?? '' ) . wp_json_encode( array_keys( (array) ( $cat['dests'] ?? array() ) ) ) );
+	return 'cvai_ex_' . md5( implode( '|', array( $lang, mb_strtolower( trim( $q ) ), $sig, CVAI_VERSION, wp_json_encode( $opts ) ) ) );
 }
 
 /** Normaliserar ett resenamn för jämförelse. */
@@ -2469,7 +2472,7 @@ function cvai_admin_page() {
 	$from_cfg = defined( 'CVAI_API_KEY' ) && CVAI_API_KEY;
 	$table    = $wpdb->prefix . 'cvai_log';
 	$sprak    = isset( $_GET['sprak'] ) ? sanitize_key( wp_unslash( $_GET['sprak'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-	$log_lang = 'sokningar' === $tab ? (array) $wpdb->get_col( "SELECT DISTINCT lang FROM $table ORDER BY lang" ) : array(); // phpcs:ignore
+	$log_lang = 'sokningar' === $tab ? array_values( array_filter( (array) $wpdb->get_col( "SELECT DISTINCT lang FROM $table ORDER BY lang" ) ) ) : array(); // phpcs:ignore -- gamla rader utan språk hoppas över
 	if ( 'sokningar' !== $tab ) {
 		$rows = array();
 	} elseif ( $sprak ) {
