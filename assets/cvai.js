@@ -18,7 +18,7 @@
 	function card(h, top, del, pos) {
 		var meta = (h.meta || []).map(function (m) { return '<span class="cvai-m">' + esc(m) + '</span>'; }).join('');
 		if (h.level) meta += '<span class="cvai-m cvai-lvl">' + esc(h.level) + '</span>';
-		return '<article class="cvai-card' + (top ? ' cvai-top' : '') + '" data-id="' + esc(h.id) + '" data-del="' + del + '" data-pos="' + pos + '">' +
+		return '<article class="cvai-card' + (top ? ' cvai-top' : '') + '" data-id="' + esc(h.id) + '" data-del="' + del + '" data-pos="' + pos + '" data-slug="' + esc(h.slug || '') + '">' +
 			(h.img ? '<a class="cvai-img" href="' + esc(h.url) + '"><img src="' + esc(h.img) + '" alt="" loading="lazy"></a>' : '') +
 			'<div class="cvai-body">' +
 			'<div class="cvai-meta">' + meta + '</div>' +
@@ -76,6 +76,7 @@
 		out.innerHTML = html;
 		out.setAttribute('data-sok', d.sok || '');
 		out.setAttribute('data-token', d.token || '');
+		out.setAttribute('data-hits', String((d.hits || []).length));
 		var wf = out.querySelector('.cvai-watch');
 		if (wf) wf.addEventListener('submit', function (e) {
 			e.preventDefault();
@@ -110,10 +111,36 @@
 	}
 
 	// Klick på en resa/destination skickas i bakgrunden (sendBeacon stoppar inte sidbytet).
+	// Google Analytics 4: bara ATT någon sökte och vad som hände sedan – aldrig söktexten.
+	// gtag om den finns, annars dataLayer (Tag Manager); finns ingen av dem skickas inget.
+	function gaEvent(name, params) {
+		try {
+			if (typeof window.gtag === 'function') { window.gtag('event', name, params); return; }
+			if (Array.isArray(window.dataLayer)) {
+				var o = { event: name };
+				for (var k in params) { if (Object.prototype.hasOwnProperty.call(params, k)) o[k] = params[k]; }
+				window.dataLayer.push(o);
+			}
+		} catch (e) { /* statistik får aldrig störa sökningen */ }
+	}
+
+	function tourSlug(url) {
+		try {
+			var parts = new URL(url, location.href).pathname.split('/').filter(Boolean);
+			return parts.length ? decodeURIComponent(parts[parts.length - 1]) : '';
+		} catch (e) { return ''; }
+	}
+
 	function trackClick(out, el) {
 		var a = el.closest ? el.closest('a') : null;
 		var card = a && a.closest('.cvai-card');
 		var sok = out.getAttribute('data-sok');
+		if (card && card.getAttribute('data-del') !== 'dest') {
+			// Plats i hela svarslistan: "Bäst för er" först, sedan "Kan också passa".
+			var pos = Number(card.getAttribute('data-pos')) || 0;
+			if (card.getAttribute('data-del') === 'also') pos += Number(out.getAttribute('data-hits')) || 0;
+			gaEvent('ai_search_click', { search_language: data.lang || '', tour_slug: card.getAttribute('data-slug') || tourSlug(a.getAttribute('href') || ''), result_position: pos });
+		}
 		if (!card || !sok || !data.clickUrl) return;
 		var body = JSON.stringify({
 			sok: Number(sok), token: out.getAttribute('data-token'),
@@ -199,11 +226,14 @@
 					if (!res.ok || res.j.error) throw new Error(res.j.error || t('err_generic', 'Något gick fel.'));
 					status.innerHTML = '';
 					render(root, res.j);
+					var shown = (res.j.hits || []).length + (res.j.alternatives || []).length;
+					gaEvent('ai_search', { search_language: data.lang || '', result_count: shown, search_status: shown ? 'ok' : 'no_results' });
 					storeSet({ t: Date.now(), q: text, d: res.j });
 					var top = root.querySelector('.cvai-out');
 					if (top && top.scrollIntoView && window.innerWidth < 800) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
 				})
 				.catch(function (e) {
+					gaEvent('ai_search', { search_language: data.lang || '', result_count: 0, search_status: 'error' });
 					if (chips) chips.hidden = false;
 					toggleExtras(false);
 					status.innerHTML = '<span class="cvai-err">' + esc(e.message || t('err_generic', 'Något gick fel. Försök igen.')) + '</span>';

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.21.0
+ * Version:     1.22.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.21.0' );
+define( 'CVAI_VERSION', '1.22.0' );
 define( 'CVAI_DB_VERSION', '5' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -424,6 +424,7 @@ function cvai_build_catalog( $lang ) {
 			$cards[ $key ] = array(
 				'title' => html_entity_decode( get_the_title( $p ), ENT_QUOTES, 'UTF-8' ),
 				'url'   => get_permalink( $p ),
+				'slug'  => get_post_field( 'post_name', $p ), // till GA4 (tour_slug)
 				'img'   => get_the_post_thumbnail_url( $p, 'medium_large' ) ?: '',
 				'meta'  => array_values( array_filter( $meta ) ),
 				'level' => implode( ', ', $levels ),
@@ -467,6 +468,7 @@ function cvai_build_catalog( $lang ) {
 			$cards[ $key ] = array(
 				'title' => html_entity_decode( get_the_title( $e ), ENT_QUOTES, 'UTF-8' ),
 				'url'   => get_permalink( $e ),
+				'slug'  => get_post_field( 'post_name', $e ), // till GA4 (tour_slug)
 				'img'   => get_the_post_thumbnail_url( $e, 'medium_large' ) ?: '',
 				'meta'  => array( cvai_t( 'guided_departure', $lang ), trim( $start . ( $end && $end !== $start ? ' – ' . $end : '' ) ) ),
 				'level' => '',

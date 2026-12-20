@@ -54,6 +54,9 @@ här sökningen ska bli grunden till en ny förstasida.
     resor och skickar `wp_mail` med avregistrering (`admin-post.php?action=cvai_avreg`). Raderas efter 2 år i `cvai_cleanup_log`.
   - **Klick** `POST /wp-json/cvai/v1/klick {sok, token, id, del, plats}` via `sendBeacon`; `token` =
     `cvai_click_token(sok)`. Sparas i loggkolumnen `clicks` (`P123:best:1,…`, DB-version 4).
+  - **GA4** (`gaEvent` i `assets/cvai.js`): `ai_search` {search_language, result_count, search_status} efter svar/fel och
+    `ai_search_click` {search_language, tour_slug, result_position} på turkort (inte destinationer). `gtag` → `dataLayer` → inget.
+    Aldrig söktext eller annan fritext till GA4.
   - **Sparat resultat**: frontend sparar svaret i `sessionStorage` (30 min, per sida och språk) och
     visar det igen vid bakåtknappen, inklusive scrollposition.
   - Skydd: same-origin-kontroll, rate limit per IP/timme, dygnstak.
