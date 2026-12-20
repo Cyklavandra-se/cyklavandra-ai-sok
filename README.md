@@ -71,6 +71,7 @@ vanliga uppdateringar under **Tillägg** och **Kontrollpanel → Uppdateringar**
 
 ## Versioner
 
+- **1.23.0** – Spanska och katalanska: inbyggda texter, exempelfrågor och bevakningsmejl. Förfiltret, platsfiltret och bevakningarna förstår spanska och katalanska ord för vandring, cykel, guidad/autoguiad, länder och världsdelar. (Tyska fanns redan.)
 - **1.22.1** – Sparade exempelsvar görs bara om när katalogens innehåll ändras, inte när vilken sida eller vilket inlägg som helst sparas. Språkväljaren i sökhistoriken visar "Alla" i stället för ett tomt val (gamla sökningar utan språk).
 - **1.22.0** – Google Analytics 4: händelserna `ai_search` (search_language, result_count, search_status = ok/no_results/error) och `ai_search_click` (search_language, tour_slug, result_position i hela svarslistan). Skickas med `gtag` eller `dataLayer` om de finns, annars inget. Söktexten skickas aldrig. Språket fanns redan i pluginens logg (kolumnen lang, fältet sprak i exporten).
 - **1.21.0** – Bevakningar: hittar sökningen ingen resa kan kunden lämna sin e-post (med samtycke) för att få besked när en passande resa finns. Ny flik Bevakningar med bevakningar per språk, område och aktivitet, resor som nu matchar och utskick från sajten (ett mejl per person med kundens fråga och avregistreringslänk). Bevakningar raderas efter två år. Exporten får fältet `bevakning` (aldrig e-post). DB-version 5.

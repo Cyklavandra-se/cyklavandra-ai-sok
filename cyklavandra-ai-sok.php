@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cykla & Vandra – AI-sök
  * Description: Fritextsökning med AI som matchar kundens önskemål mot taggade resor. Stöder WPML (en katalog per språk). Använd shortcoden [cv_ai_sok] på valfri sida.
- * Version:     1.22.1
+ * Version:     1.23.0
  * Author:      Cykla & Vandra
  * Text Domain: cvai
  * Requires PHP: 7.4
@@ -25,7 +25,7 @@ if ( defined( 'CVAI_VERSION' ) ) {
 	return;
 }
 
-define( 'CVAI_VERSION', '1.22.1' );
+define( 'CVAI_VERSION', '1.23.0' );
 define( 'CVAI_DB_VERSION', '5' );
 define( 'CVAI_FILE', __FILE__ );
 define( 'CVAI_URL', plugin_dir_url( __FILE__ ) );
@@ -283,11 +283,11 @@ function cvai_tag_names( $term ) {
 /** Ord som betyder guidad / på egen hand / vandring / cykel / land på olika språk. */
 function cvai_vocab() {
 	return array(
-		'guided'  => array( 'guidad', 'guidet', 'guidede', 'guided', 'geführt', 'gefuhrt', 'opastettu', 'begeleid', 'guidé', 'guidée' ),
-		'self'    => array( 'självguidad', 'sjalvguidad', 'selvguidet', 'selvguidede', 'self-guided', 'selfguided', 'individuell', 'omatoiminen', 'zelfgeleid', 'en liberté', 'autoguidé' ),
-		'hike'    => array( 'vandra', 'vandring', 'vandre', 'fottur', 'hike', 'hiking', 'walking', 'wandern', 'wandelen', 'vaellus', 'randonnée' ),
-		'bike'    => array( 'cykla', 'cykel', 'sykle', 'sykkel', 'sykling', 'cykle', 'cycling', 'bike', 'radfahren', 'fietsen', 'pyöräily', 'vélo' ),
-		'country' => array( 'italien', 'italia', 'italy', 'spanien', 'spania', 'spain', 'frankrike', 'france', 'frankreich', 'portugal', 'österrike', 'østerrike', 'østrig', 'austria', 'österreich', 'tyskland', 'germany', 'deutschland', 'grekland', 'hellas', 'grækenland', 'greece', 'slovenien', 'slovenia', 'kroatien', 'kroatia', 'croatia', 'schweiz', 'sveits', 'switzerland', 'holland', 'nederland', 'belgien', 'belgia', 'danmark', 'sverige', 'norge', 'skottland', 'scotland', 'uk', 'malta', 'bulgarien', 'bulgaria', 'kanarieöarna', 'kanariøyene', 'mallorca', 'costa brava', 'garda', 'kap verde', 'costa rica', 'kuba', 'cuba', 'peru', 'ungern', 'ungarn', 'hungary', 'unkari', 'hongarije', 'hongrie', 'ecuador' ),
+		'guided'  => array( 'guidad', 'guidet', 'guidede', 'guided', 'geführt', 'gefuhrt', 'opastettu', 'begeleid', 'guidé', 'guidée', 'guiado', 'guiada', 'guiat', 'guiada', 'con guía', 'amb guia' ),
+		'self'    => array( 'självguidad', 'sjalvguidad', 'selvguidet', 'selvguidede', 'self-guided', 'selfguided', 'individuell', 'omatoiminen', 'zelfgeleid', 'en liberté', 'autoguidé', 'autoguiado', 'autoguiada', 'autoguiat', 'por libre', 'pel teu compte' ),
+		'hike'    => array( 'vandra', 'vandring', 'vandre', 'fottur', 'hike', 'hiking', 'walking', 'wandern', 'wandelen', 'vaellus', 'randonnée', 'senderismo', 'senderisme', 'caminar', 'caminata', 'caminada', 'trekking' ),
+		'bike'    => array( 'cykla', 'cykel', 'sykle', 'sykkel', 'sykling', 'cykle', 'cycling', 'bike', 'radfahren', 'fietsen', 'pyöräily', 'vélo', 'bicicleta', 'ciclismo', 'cicloturismo', 'cicloturisme', 'bici' ),
+		'country' => array( 'italien', 'italia', 'italy', 'spanien', 'spania', 'spain', 'frankrike', 'france', 'frankreich', 'portugal', 'österrike', 'østerrike', 'østrig', 'austria', 'österreich', 'tyskland', 'germany', 'deutschland', 'grekland', 'hellas', 'grækenland', 'greece', 'slovenien', 'slovenia', 'kroatien', 'kroatia', 'croatia', 'schweiz', 'sveits', 'switzerland', 'holland', 'nederland', 'belgien', 'belgia', 'danmark', 'sverige', 'norge', 'skottland', 'scotland', 'uk', 'malta', 'bulgarien', 'bulgaria', 'kanarieöarna', 'kanariøyene', 'mallorca', 'costa brava', 'garda', 'kap verde', 'costa rica', 'kuba', 'cuba', 'peru', 'ungern', 'ungarn', 'hungary', 'unkari', 'hongarije', 'hongrie', 'ecuador', 'españa', 'espanya', 'francia', 'frança', 'àustria', 'alemania', 'alemanya', 'grecia', 'grècia', 'croacia', 'croàcia', 'suiza', 'suïssa', 'eslovenia', 'eslovènia', 'hungría', 'hongria', 'noruega', 'suecia', 'suècia', 'dinamarca', 'islandia', 'islàndia', 'escocia', 'escòcia', 'itàlia', 'canarias', 'canàries' ),
 	);
 }
 
@@ -744,6 +744,7 @@ function cvai_region_countries() {
 		'dalmatien' => 'kroatien', 'dalmatia' => 'kroatien', 'istrien' => 'kroatien', 'istria' => 'kroatien',
 		'tirol' => 'österrike', 'wachau' => 'österrike', 'salzburg' => 'österrike', 'kärnten' => 'österrike',
 		'mosel' => 'tyskland', 'bodensee' => 'tyskland', 'gozo' => 'malta', 'öland' => 'sverige', 'lofoten' => 'norge',
+		'canarias' => 'spanien', 'canàries' => 'spanien', 'mallorca' => 'spanien', 'toscana' => 'italien', 'cerdeña' => 'italien', 'sardenya' => 'italien', 'sicília' => 'italien', 'creta' => 'grekland', 'còrsega' => 'frankrike', 'córcega' => 'frankrike', 'provença' => 'frankrike', 'bretaña' => 'frankrike', 'bretanya' => 'frankrike', 'normandía' => 'frankrike', 'normandia' => 'frankrike', 'azores' => 'portugal', 'dolomitas' => 'italien', 'dolomites' => 'italien',
 	);
 }
 
@@ -758,8 +759,8 @@ function cvai_prefilter( $items, $q ) {
 	$ql   = ' ' . mb_strtolower( $q ) . ' ';
 	$ids  = array_keys( $items );
 	$why  = array();
-	$hike = (bool) preg_match( '/vandr|fottur|vandre|hiking|\bhike|walking|wander|vaell|randonn/u', $ql );
-	$bike = (bool) preg_match( '/cykl|cykel|sykl|sykk|\bbike|cycl|radfahr|fiets|pyöräi|vélo|gravel/u', $ql );
+	$hike = (bool) preg_match( '/vandr|fottur|vandre|hiking|\bhike|walking|wander|vaell|randonn|senderis|camin|trekking/u', $ql );
+	$bike = (bool) preg_match( '/cykl|cykel|sykl|sykk|\bbike|cycl|radfahr|fiets|pyöräi|vélo|gravel|bicicl|\bbici|ciclis|ciclot|pedal/u', $ql );
 
 	if ( false !== mb_strpos( $ql, 'gravel' ) ) {
 		$g = array_filter( $ids, function ( $id ) use ( $items ) {
@@ -1423,15 +1424,15 @@ function cvai_resolve_hit( $cards, $id, $name ) {
 /** Världsdelar (på våra språk) och de länder i katalogens taggar som ligger där. Europa ger inget filter. */
 function cvai_continents() {
 	return array(
-		array( 'ord' => array( 'asien', 'asia', 'aasia', 'asie', 'azië', 'azie', 'asía' ),
+		array( 'ord' => array( 'asien', 'asia', 'aasia', 'asie', 'azië', 'azie', 'asía', 'àsia' ),
 			'lander' => array( 'japan', 'kina', 'vietnam', 'thailand', 'nepal', 'indien', 'sri lanka', 'bhutan', 'laos', 'kambodja', 'indonesien', 'jordanien', 'sydkorea', 'filippinerna', 'malaysia', 'turkiet' ) ),
-		array( 'ord' => array( 'afrika', 'africa', 'afrique', 'afríka' ),
+		array( 'ord' => array( 'afrika', 'africa', 'afrique', 'afríka', 'áfrica', 'àfrica' ),
 			'lander' => array( 'kap verde', 'marocko', 'sydafrika', 'tanzania', 'kenya', 'egypten', 'namibia', 'tunisien' ) ),
-		array( 'ord' => array( 'sydamerika', 'sør-amerika', 'south america', 'südamerika', 'etelä-amerikka', 'zuid-amerika', 'amérique du sud', 'latinamerika', 'latin america', 'mellanamerika', 'centralamerika', 'central america', 'karibien', 'caribbean' ),
+		array( 'ord' => array( 'sydamerika', 'sør-amerika', 'south america', 'südamerika', 'etelä-amerikka', 'zuid-amerika', 'amérique du sud', 'latinamerika', 'latin america', 'mellanamerika', 'centralamerika', 'central america', 'karibien', 'caribbean', 'sudamérica', 'suramérica', 'américa del sur', 'amèrica del sud', 'latinoamérica', 'llatinoamèrica', 'caribe', 'carib' ),
 			'lander' => array( 'peru', 'ecuador', 'chile', 'argentina', 'brasilien', 'bolivia', 'colombia', 'costa rica', 'kuba', 'mexiko' ) ),
-		array( 'ord' => array( 'nordamerika', 'north america', 'usa', 'kanada', 'canada' ),
+		array( 'ord' => array( 'nordamerika', 'north america', 'usa', 'kanada', 'canada', 'norteamérica', 'amèrica del nord', 'canadá', 'estados units', 'estados unidos', 'estats units' ),
 			'lander' => array( 'usa', 'kanada', 'mexiko' ) ),
-		array( 'ord' => array( 'oceanien', 'oceania', 'australien', 'australia', 'nya zeeland', 'new zealand', 'neuseeland' ),
+		array( 'ord' => array( 'oceanien', 'oceania', 'australien', 'australia', 'nya zeeland', 'new zealand', 'neuseeland', 'oceanía', 'oceania', 'nueva zelanda', 'nova zelanda' ),
 			'lander' => array( 'australien', 'nya zeeland' ) ),
 	);
 }
@@ -1494,17 +1495,17 @@ function cvai_in_place( $land, $place ) {
 
 function cvai_country_variants( $c ) {
 	$groups = array(
-		array( 'sverige', 'sweden', 'schweden', 'ruotsi', 'zweden', 'suède', 'suede' ),
-		array( 'norge', 'norway', 'norwegen', 'norja', 'noorwegen', 'norvège', 'norvege' ),
-		array( 'danmark', 'denmark', 'dänemark', 'tanska', 'denemarken', 'danemark' ),
-		array( 'finland', 'suomi', 'finnland', 'finlande' ),
-		array( 'island', 'iceland', 'islanti', 'ijsland', 'islande' ),
-		array( 'italien', 'italia', 'italy', 'italie', 'italië' ),
-		array( 'spanien', 'spania', 'spain', 'espanja', 'spanje', 'espagne' ),
-		array( 'frankrike', 'france', 'frankreich', 'ranska', 'frankrijk' ),
-		array( 'österrike', 'østerrike', 'østrig', 'austria', 'österreich', 'itävalta', 'oostenrijk', 'autriche' ),
-		array( 'tyskland', 'germany', 'deutschland', 'saksa', 'duitsland', 'allemagne' ),
-		array( 'ungern', 'ungarn', 'hungary', 'unkari', 'hongarije', 'hongrie' ),
+		array( 'sverige', 'sweden', 'schweden', 'ruotsi', 'zweden', 'suède', 'suede', 'suecia', 'suècia' ),
+		array( 'norge', 'norway', 'norwegen', 'norja', 'noorwegen', 'norvège', 'norvege', 'noruega' ),
+		array( 'danmark', 'denmark', 'dänemark', 'tanska', 'denemarken', 'danemark', 'dinamarca' ),
+		array( 'finland', 'suomi', 'finnland', 'finlande', 'finlandia', 'finlàndia' ),
+		array( 'island', 'iceland', 'islanti', 'ijsland', 'islande', 'islandia', 'islàndia' ),
+		array( 'italien', 'italia', 'italy', 'italie', 'italië', 'itàlia' ),
+		array( 'spanien', 'spania', 'spain', 'espanja', 'spanje', 'espagne', 'españa', 'espanya' ),
+		array( 'frankrike', 'france', 'frankreich', 'ranska', 'frankrijk', 'francia', 'frança' ),
+		array( 'österrike', 'østerrike', 'østrig', 'austria', 'österreich', 'itävalta', 'oostenrijk', 'autriche', 'àustria' ),
+		array( 'tyskland', 'germany', 'deutschland', 'saksa', 'duitsland', 'allemagne', 'alemania', 'alemanya' ),
+		array( 'ungern', 'ungarn', 'hungary', 'unkari', 'hongarije', 'hongrie', 'hungría', 'hongria' ),
 		array( 'portugal', 'portugali' ),
 		array( 'grekland', 'hellas', 'grækenland', 'greece', 'griechenland', 'kreikka', 'griekenland', 'grèce', 'grece', 'grikkland' ),
 		array( 'slovenien', 'slovenia', 'slowenien', 'slovénie', 'slovenie', 'slovenija', 'slovenië' ),
@@ -1813,8 +1814,8 @@ function cvai_rest_click( WP_REST_Request $req ) {
 /** Vandring, cykel eller okänt utifrån AI:ns tolkning av aktiviteten (alla språk). */
 function cvai_watch_type( $activity ) {
 	$a    = mb_strtolower( (string) $activity );
-	$hike = (bool) preg_match( '/vandr|fottur|vandre|hik|walk|wander|vaell|randonn|gang|göng/u', $a );
-	$bike = (bool) preg_match( '/cykl|cykel|sykl|sykk|bike|cycl|rad|fiets|pyör|vélo|velo|gravel|hjól/u', $a );
+	$hike = (bool) preg_match( '/vandr|fottur|vandre|hik|walk|wander|vaell|randonn|gang|göng|senderis|camin|trekking/u', $a );
+	$bike = (bool) preg_match( '/cykl|cykel|sykl|sykk|bike|cycl|rad|fiets|pyör|vélo|velo|gravel|hjól|bici|cicl/u', $a );
 	return ( $hike xor $bike ) ? ( $hike ? 'hike' : 'bike' ) : '';
 }
 
